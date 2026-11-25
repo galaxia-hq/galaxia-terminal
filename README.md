@@ -25,9 +25,9 @@ Each instance is one shell. The backend starts it as the instance opens -- your 
 account's), as a login shell, in the instance's folder, in a pseudo-terminal of its own -- in the environment the app
 was started in, less what ties it to Galaxia or to an agent: Galaxia's own variables for the app's process
 (`GALAXIA_APP`, ...) and the paths it put first for it, an agent's (`AG_ACTOR`, `AG_DASHBOARD`), a harness session's
-(Claude Code's, `CODEX_THREAD_ID`), and the dashboard's own terminal's (`galaxia_terminal/shell.py`, held to Galaxia's
-own lists by `tests/test_environment.py`). It keeps the last 512 KB the shell printed, so a panel that comes back
-draws it.
+(Claude Code's, `CODEX_THREAD_ID`), and the dashboard's own terminal's (`galaxia_terminal/shell.py`; its tests check
+a real dashboard's app process passes a shell nothing of Galaxia's, and nothing of yours is lost). It keeps the last
+512 KB the shell printed, so a panel that comes back draws it.
 
 The panel reads what the shell prints as a stream of frames (`galaxia.stream`), sends what you type or paste as bytes,
 and its size as it changes. Out of sight (a tab not shown) it lets its stream go, and reads on from where it was when
@@ -71,6 +71,7 @@ With the venv active (Galaxia's `application_layer/testing/README.md` says how e
 ```sh
 python -m unittest discover -s tests                                              # its Python tests
 python -m galaxia_app.conformance --app . -- python -m galaxia_terminal.backend   # its backend against the protocol
+python -m application_layer.testing.lint_panels                                   # its panel, linted
 corepack pnpm e2e                                                                 # its browser tests: Chromium, Firefox, WebKit
 ```
 

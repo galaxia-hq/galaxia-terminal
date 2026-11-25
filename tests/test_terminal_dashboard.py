@@ -6,14 +6,17 @@ dashboard runs in; ended when its instance closes and when the app's process end
 (its instance closed, where this Galaxia serves instances.close)."""
 
 import http.client
+import json
 import os
+import re
 import socket
+import sys
 import unittest.mock
 
 from application_layer.testing import Dashboard, HomeBase, until
 from galaxia_app import definition, frames
 
-from galaxia_terminal import backend
+from galaxia_terminal import backend, shell
 from helpers import FOLDER, Output, gone, pid_of
 
 
@@ -51,7 +54,8 @@ class DashboardTest(HomeBase):
         home = os.path.join(self.tmp.name, "user")
         os.makedirs(home)
         agent = {"AG_ACTOR": "c1", "AG_DASHBOARD": "http://127.0.0.1:1", "CLAUDECODE": "1",
-                 "CLAUDE_CODE_SESSION_ID": "s-1", "CODEX_THREAD_ID": "t-1", "TERM_PROGRAM": "tmux", "TMUX": "x"}
+                 "CLAUDE_CODE_SESSION_ID": "s-1", "CODEX_THREAD_ID": "t-1", "TERM_PROGRAM": "tmux", "TMUX": "x",
+                 "ANTHROPIC_BASE_URL": "http://127.0.0.1:1/h/g/"}          # (its model through ag's hook server)
         env = unittest.mock.patch.dict(os.environ, {"SHELL": "/bin/sh", "HOME": home, "ENV": "", **agent})
         env.start()                                     # what the dashboard, and so the app's process, is started with
         self.addCleanup(env.stop)
@@ -88,7 +92,7 @@ class DashboardTest(HomeBase):
         self.assertEqual(self.inst.title, "work")
         self.assertIsNotNone(self.d.host.backend("terminal").process.pid)              # a process of its own
         out = self.stream()
-        self.assertEqual(out.heads[0]["path"], self.work)
+        self.assertEqual(out.first()["path"], self.work)
         self.type(b"echo m-$((40+2)); pwd\r")
         got = out.until(f"m-42\r\n{self.work}\r\n".encode())
         self.assertIn(b"echo m-$((40+2)); pwd", got)                               # echoed as typed
@@ -97,17 +101,23 @@ class DashboardTest(HomeBase):
         self.type(b"echo s-$(stty size)-s\r")
         out.until(b"s-30 90-s")
 
-    def test_its_environment_is_the_users(self):
+    def test_its_environment_is_the_dashboards_less_galaxia_and_agents(self):
         out = self.stream()
-        self.type(b"env | sort | sed 's/^/ENV:/'; echo env-$((3*3))-done\r")
-        lines = [ln for ln in out.until(b"env-9-done\r\n").decode().split("\r\n") if ln.startswith("ENV:")]
-        env = dict(ln[4:].split("=", 1) for ln in lines if "=" in ln)
-        left = ["GALAXIA_APP", "GALAXIA_CLOCK_BEHIND", "PYTHONUNBUFFERED", "AG_ACTOR", "AG_DASHBOARD", "CLAUDECODE",
-                "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "TERM_PROGRAM", "TMUX"]
-        self.assertEqual([k for k in left if k in env], [])
-        self.assertNotIn(backend.LIBRARY, env.get("PYTHONPATH", "").split(os.pathsep))
-        self.assertEqual((env["TERM"], env["SHELL"], os.path.realpath(env["PWD"])), ("xterm-256color", "/bin/sh", self.work))
-        self.assertEqual(env["AG_HOME"], self.home)                                 # `ag` in it: the dashboard's home
+        self.type(f"'{sys.executable}' -c 'import json, os; print(\"ENV:\" + json.dumps(dict(os.environ)))'\r".encode())
+        got = re.search(rb"\nENV:(\{.*\})\r\n", out.until(re.compile(rb"\nENV:\{.*\}\r\n")))
+        env = json.loads(got.group(1))
+        # what the dashboard runs in (the agent session it was started in, above, among it): the shell's, less
+        # shell.DROPPED; nothing Galaxia adds for the app's process -- GALAXIA_APP, its library on PYTHONPATH, ... --
+        # comes through; AG_HOME (`ag` in it: the dashboard's home) and a terminal's own are added
+        own = {"TERM", "COLORTERM", "PWD", "SHELL", "AG_HOME"}
+        theirs = {k: v for k, v in os.environ.items() if k not in shell.DROPPED and k != "ANTHROPIC_BASE_URL"}
+        self.assertNotIn("ANTHROPIC_BASE_URL", env)
+        shells = {"SHLVL", "_", "PATH"}                  # what a login shell sets itself (PATH: /etc/profile orders it)
+        self.assertEqual(sorted(set(env) - set(theirs) - own - shells), [])
+        self.assertEqual(sorted(set(theirs) - set(env)), [])
+        self.assertEqual([k for k in theirs if k not in own | shells and env[k] != theirs[k]], [])
+        self.assertEqual((env["TERM"], env["COLORTERM"], env["SHELL"], os.path.realpath(env["PWD"]), env["AG_HOME"]),
+                         ("xterm-256color", "truecolor", "/bin/sh", self.work, self.home))
 
     def test_closing_its_instance_ends_its_shell(self):
         out = self.stream()
@@ -136,7 +146,7 @@ class DashboardTest(HomeBase):
             self.assertTrue(until(lambda: self.inst.id not in listed()), "its instance is still open")
         else:                                                                       # 1.2: open, its panel says so
             self.assertIn(self.inst.id, listed())
-            again = self.stream(f"since=0&shell={out.heads[0]['shell']}")
+            again = self.stream(f"since=0&shell={out.first()['shell']}")
             self.assertEqual(again.exited()["exited"], 3)
 
 

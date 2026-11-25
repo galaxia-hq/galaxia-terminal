@@ -103,11 +103,13 @@ class Terminal:
         self.ending = False                      # the app's process ending: no shell started, none's end acted on
 
     def folder(self, here: Any) -> str:
-        """The folder the instance's shell starts in: its own (where the page opened it), else the home folder. One the
-        page named as it shows it, from the home (~/...) -- which the dashboard takes as a path from its own folder,
-        <its folder>/~/... -- is that folder of the home. Invalid: no such folder."""
+        """The folder the instance's shell starts in: its own (where the page opened it), else the home folder. Invalid:
+        no such folder."""
         folder = os.path.abspath(os.path.expanduser(here.instance.folder or "~"))
         if not os.path.isdir(folder):
+            # A defence, for a dashboard older than Galaxia f213e639: the new-tab page names its directory as it shows
+            # it, ~/..., which such a dashboard took as a path from its own folder, <its folder>/~/... -- that folder of
+            # the home is meant. Galaxia now expands ~ itself, so a folder never comes so.
             parts = folder.split(os.sep)
             if "~" in parts:
                 home = os.path.join(os.path.expanduser("~"), *parts[len(parts) - parts[::-1].index("~"):])

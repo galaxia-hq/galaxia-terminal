@@ -44,7 +44,7 @@ class TerminalTest(TempHome):
         self.assertEqual(inst.title, "work")
         out = self.out(inst)
         out.ready()
-        first = out.heads[0]
+        first = out.first()
         self.assertEqual((first["path"], first["fresh"], first["at"] >= 0), (self.work, True, True))
         self.fake.request(inst, "POST", "in", body=b"echo m-$((40+2)) $0; pwd\r")
         got = out.until(re.compile(rb"m-42 \S+\r\n"))
@@ -58,17 +58,17 @@ class TerminalTest(TempHome):
         first.ready()
         self.fake.request(inst, "POST", "in", body=b"echo kept-$((6*7))\r")
         first.until(b"kept-42\r\n")
-        shell_id, at = first.heads[0]["shell"], first.heads[-1]["at"]
+        shell_id, at = first.first()["shell"], first.heads[-1]["at"]
         again = self.out(inst, since=0, shell=shell_id)            # a panel opened again: everything kept
         again.until(b"kept-42\r\n")
-        self.assertFalse(again.heads[0]["fresh"])
+        self.assertFalse(again.first()["fresh"])
         later = self.out(inst, since=at, shell=shell_id)           # one that drew up to `at`: only what came after
-        self.assertEqual(later.heads[0]["reset"], False)
+        self.assertEqual(later.first()["reset"], False)
         self.fake.request(inst, "POST", "in", body=b"echo after-$((1+1))\r")
         got = later.until(b"after-2\r\n")
         self.assertNotIn(b"kept-42", got)
         other = self.out(inst, since=at, shell="not-this-one")     # drew another shell: this one drawn anew
-        self.assertEqual(other.heads[0]["reset"], True)
+        self.assertEqual(other.first()["reset"], True)
         self.assertIn(b"kept-42", other.until(b"after-2\r\n"))
 
     def test_only_the_last_part_is_kept(self):
@@ -77,9 +77,9 @@ class TerminalTest(TempHome):
         out.ready()
         self.fake.request(inst, "POST", "in", body=b"yes 0123456789abcdef | head -c 700000; echo; echo done-$((2+2))\r")
         out.until(b"done-4\r\n", timeout=30)
-        later = self.out(inst, since=0, shell=out.heads[0]["shell"])
+        later = self.out(inst, since=0, shell=out.first()["shell"])
         later.until(b"done-4\r\n")
-        self.assertTrue(later.heads[0]["reset"])                   # from the start of what is kept, not byte 0
+        self.assertTrue(later.first()["reset"])                   # from the start of what is kept, not byte 0
         self.assertLessEqual(len(later.out), shell.KEEP)
 
     def test_its_size(self):
@@ -172,7 +172,7 @@ class TerminalTest(TempHome):
         self.assertEqual(out.exited()["exited"], 3)
         self.assertNotIn(backend.CLOSE, [c for c, _ in fake.calls])
         self.assertIn(inst.id, fake.dashboard.instances)          # open still, its panel saying it exited
-        again = self.out(inst, fake, since=0, shell=out.heads[0]["shell"])   # a panel that comes back: the same
+        again = self.out(inst, fake, since=0, shell=out.first()["shell"])   # a panel that comes back: the same
         self.assertEqual(again.exited()["exited"], 3)
         self.assertEqual(fake.json(inst, "POST", "in", b"ls\r")[1], {"exited": 3})
 
@@ -198,9 +198,9 @@ class TerminalTest(TempHome):
         out.exited()
         status, got = fake.json(inst, "POST", "start", {"cols": 70, "rows": 20})
         self.assertEqual((status, got["path"]), (200, self.work))
-        self.assertNotEqual(got["shell"], out.heads[0]["shell"])
-        again = self.out(inst, fake, since=out.heads[-1]["at"], shell=out.heads[0]["shell"])
-        self.assertEqual((again.heads[0]["shell"], again.heads[0]["reset"]), (got["shell"], True))
+        self.assertNotEqual(got["shell"], out.first()["shell"])
+        again = self.out(inst, fake, since=out.heads[-1]["at"], shell=out.first()["shell"])
+        self.assertEqual((again.first()["shell"], again.first()["reset"]), (got["shell"], True))
         again.ready()
         self.typer(inst, fake)(b"echo s-$(stty size)-s\r")
         again.until(b"s-20 70-s")
@@ -210,7 +210,7 @@ class TerminalTest(TempHome):
         self.fake.terminal.close(self.fake.galaxia.at(inst))     # as after the app's process started again
         out = self.out(inst, since=1234, shell="the-one-before", cols=81, rows=21)
         out.ready()
-        self.assertTrue(out.heads[0]["reset"])
+        self.assertTrue(out.first()["reset"])
         self.typer(inst)(b"echo s-$(stty size)-s\r")
         out.until(b"s-21 81-s")
 
@@ -219,43 +219,15 @@ class TerminalTest(TempHome):
         self.assertEqual(inst.title, "~")
         with unittest.mock.patch.dict(os.environ, {"HOME": self.home_dir}):
             os.makedirs(os.path.join(self.home_dir, "proj"))
-            # the new-tab page names its directory as it shows it, ~/proj, which the dashboard takes from its own folder
+            # (a defence: the new-tab page names its directory as it shows it, ~/proj, which a dashboard older than
+            # Galaxia f213e639 took as a path from its own folder)
             inst = self.fake.open(folder=os.path.join(self.work, "~", "proj"))
             out = self.out(inst)
             out.ready()
-            self.assertEqual((inst.title, out.heads[0]["path"]), ("proj", "~/proj"))
+            self.assertEqual((inst.title, out.first()["path"]), ("proj", "~/proj"))
         with self.assertRaises(Exception) as caught:               # a folder that isn't there: not opened
             self.fake.open(folder=os.path.join(self.dir, "gone"))
         self.assertIn("no folder", str(caught.exception))
-
-
-class EnvironmentTest(unittest.TestCase):
-    """shell.environment: what a shell runs in, from the app process's environment."""
-
-    def test_what_galaxia_put_first_for_the_app_is_taken_out(self):
-        app = "/apps/terminal"
-        env = shell.environment({"PATH": f"{app}/.venv/bin:/usr/bin", "VIRTUAL_ENV": f"{app}/.venv",
-                                 "PYTHONPATH": "/galaxia/lib", "HOME": "/h"}, "/w", "/bin/zsh", "/galaxia/lib", app)
-        self.assertEqual(env, {"PATH": "/usr/bin", "HOME": "/h", "TERM": "xterm-256color", "COLORTERM": "truecolor",
-                               "PWD": "/w", "SHELL": "/bin/zsh"})
-
-    def test_the_users_own_are_kept(self):
-        env = shell.environment({"PATH": "/mine/bin:/usr/bin", "VIRTUAL_ENV": "/mine/venv", "PYTHONPATH": "/mine",
-                                 "ANTHROPIC_BASE_URL": "http://localhost:4000/v1"}, "/w", "/bin/sh", "/galaxia/lib",
-                                "/apps/terminal")
-        self.assertEqual((env["PATH"], env["VIRTUAL_ENV"], env["PYTHONPATH"], env["ANTHROPIC_BASE_URL"]),
-                         ("/mine/bin:/usr/bin", "/mine/venv", "/mine", "http://localhost:4000/v1"))
-
-    def test_an_agents_hook_server_is_left_out(self):
-        for url in ("http://127.0.0.1:4118/h/demo/", "http://localhost:9/l/50000/v1"):
-            self.assertNotIn("ANTHROPIC_BASE_URL", shell.environment({"ANTHROPIC_BASE_URL": url}, "/w", "/bin/sh"))
-        self.assertIn("ANTHROPIC_BASE_URL",
-                      shell.environment({"ANTHROPIC_BASE_URL": "https://api.anthropic.com/h/x"}, "/w", "/bin/sh"))
-
-    def test_login_shell(self):
-        self.assertEqual(shell.login_shell({"SHELL": "/bin/sh"}), "/bin/sh")
-        theirs = shell.login_shell({"SHELL": "relative/sh"})         # not a path to run: the account's
-        self.assertTrue(os.path.isabs(theirs) and os.access(theirs, os.X_OK))
 
 
 if __name__ == "__main__":

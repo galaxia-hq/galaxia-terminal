@@ -77,6 +77,11 @@ class Output:
             except queue.Empty:
                 return
 
+    def first(self, timeout: float = WAIT) -> dict:
+        """Its first frame's head (the shell's id, its folder, ...), once it has come."""
+        self.until(lambda _: bool(self.heads), timeout)
+        return self.heads[0]
+
     def exited(self, timeout: float = WAIT) -> dict:
         """The head that said the shell ended."""
         end = time.time() + timeout
