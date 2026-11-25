@@ -1,0 +1,16 @@
+# The Terminal app as a Python package: its backend galaxia_terminal.backend, which its manifest's command names
+# (`python -m galaxia_terminal.backend`) and its tests import. The standard library only: galaxia_app is not a
+# dependency here, as Galaxia gives an app its own copy.
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "galaxia-terminal"
+version = "1"
+description = "your own shell in a folder, beside your actors"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools]
+packages = ["galaxia_terminal"]

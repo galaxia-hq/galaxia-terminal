@@ -1,0 +1,147 @@
+// The Terminal app's panel (panel/terminal.js): opened from a new tab's page, in its directory -- the user's own shell,
+// the keys its own at once, `echo hi` typed and its answer drawn; its panel closed and opened again, or the page
+// reloaded, drawing what the shell printed; out of sight a while, then shown, drawing what came meanwhile; its colours
+// the theme's, light and dark; the page's own keys passed back to it and the shell's kept; and the shell's end shown,
+// with Start again.
+import { appOrigin, closePanel, expect, test } from "./galaxia/test";
+import { GATHERER } from "./galaxia/home";
+import { clickIn, folder, frameOf, openTerminal, pane, panel, screen, settled, shows } from "./terminal-home";
+
+test("a Terminal opened from the new-tab page: the user's shell in its directory, typed into at once", async ({ page }) => {
+  const dir = folder();
+  const { frame, asked, where } = await openTerminal(page, dir);
+  expect(asked.map((b) => [b.app, b.gatherer])).toEqual([["terminal", GATHERER]]);
+  expect(String(asked[0].folder).endsWith(where.replace(/^…/, ""))).toBe(true); // the tab's own (its tail shown)
+  await expect(panel(page).locator("#path")).toHaveText(dir);
+  await settled(frame);
+  await page.keyboard.type("echo hi"); // no click: the panel took the keys as it opened (Firefox's, as the page gave them)
+  await page.keyboard.press("Enter");
+  await shows(frame, "hi");
+  await page.keyboard.type("pwd");
+  await page.keyboard.press("Enter");
+  await shows(frame, dir);
+});
+
+test("its panel closed and opened again, or the page reloaded, draws what the shell printed", async ({ page }) => {
+  const { frame, instance } = await openTerminal(page, folder());
+  await settled(frame);
+  await page.keyboard.type("echo kept-$((6*7))");
+  await page.keyboard.press("Enter");
+  await shows(frame, "kept-42");
+  await closePanel(page, pane(page));
+  await expect(pane(page)).toHaveCount(0);
+  const row = page.locator(`#agents [data-instance="${instance}"]`).first();
+  if (await row.count()) await row.click();
+  else await page.locator("#agents .agent.task", { hasText: "Terminal" }).first().click();
+  await expect(panel(page).locator("body[data-ready='1']")).toHaveCount(1);
+  await shows(frameOf(page), "kept-42");
+  await page.reload();
+  await expect(panel(page).locator("body[data-ready='1']")).toHaveCount(1, { timeout: 15_000 });
+  await shows(frameOf(page), "kept-42");
+  await clickIn(page);
+  await page.keyboard.type("echo again-$((1+1))");
+  await page.keyboard.press("Enter");
+  await shows(frameOf(page), "again-2"); // the same shell, typed into on
+});
+
+test("out of sight, its stream let go of; shown again, what the shell printed meanwhile is drawn", async ({ page }) => {
+  const { frame, instance } = await openTerminal(page, folder());
+  await settled(frame);
+  const body = panel(page).locator("body");
+  await expect(body).toHaveAttribute("data-stream", "on");
+  await pane(page).evaluate((n) => ((n as HTMLElement).hidden = true)); // held out of sight, as a tab not shown holds it
+  await expect(body).toHaveAttribute("data-stream", "off", { timeout: 10_000 });
+  const q = new URLSearchParams({ gatherer: GATHERER, instance }).toString();
+  const typed = await page.request.post(`${appOrigin("terminal")}/api/in?${q}`, {
+    data: Buffer.from("echo meanwhile-$((5*5))\r"),
+    headers: { "Content-Type": "application/octet-stream", Origin: appOrigin("terminal") },
+  });
+  expect(typed.ok()).toBe(true);
+  await pane(page).evaluate((n) => ((n as HTMLElement).hidden = false));
+  await expect(body).toHaveAttribute("data-stream", "on");
+  await shows(frame, "meanwhile-25");
+});
+
+test("its colours are the theme's, light and dark", async ({ page }) => {
+  const { frame } = await openTerminal(page, folder());
+  type Colours = { background: string; foreground: string; red: string };
+  const colours = () =>
+    frame.evaluate(() => {
+      const t = (window as unknown as { terminal: { options: { theme: Colours } } }).terminal.options.theme;
+      return {
+        theme: document.documentElement.dataset.agTheme || "light",
+        background: t.background,
+        foreground: t.foreground,
+        red: t.red,
+        body: getComputedStyle(document.body).backgroundColor,
+      };
+    });
+  const pick = async (theme: string) => {
+    await page.locator("#about-btn").click();
+    await page.locator(`[data-theme-pick="${theme}"]`).click();
+    await page.keyboard.press("Escape");
+  };
+  const DARK = { theme: "dark", background: "#1f1f1d", foreground: "#e8e6e0", red: "#ff6b80", body: "rgb(31, 31, 29)" };
+  await expect.poll(colours).toEqual(DARK); // the page's own until one is picked
+  await pick("light");
+  await expect
+    .poll(colours)
+    .toEqual({ theme: "light", background: "#fcfcfb", foreground: "#2b2a27", red: "#cf3a50", body: "rgb(252, 252, 251)" });
+  await pick("dark");
+  await expect.poll(colours).toEqual(DARK);
+});
+
+test("the page's own keys go to the page; Esc and ⌃C stay the shell's", async ({ page }) => {
+  const { frame } = await openTerminal(page, folder());
+  await settled(frame);
+  await page.evaluate(() => {
+    const w = window as unknown as { keysHeard: string[] };
+    w.keysHeard = [];
+    document.addEventListener("keydown", (ev) =>
+      w.keysHeard.push(`${ev.ctrlKey ? "Ctrl+" : ""}${ev.metaKey ? "Meta+" : ""}${ev.key}`),
+    );
+  });
+  const heard = () => page.evaluate(() => (window as unknown as { keysHeard: string[] }).keysHeard);
+  await clickIn(page);
+  await page.keyboard.type("sleep 30");
+  await page.keyboard.press("Enter");
+  await settled(frame); // the sleep running (keys typed before it runs are the shell's line editor's)
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+c"); // the sleep stopped: the shell's
+  await expect.poll(async () => (await screen(frame)).some((l) => l.includes("^C"))).toBe(true);
+  await settled(frame); // (what is typed before its prompt is back, a shell may drop: zsh does)
+  await page.keyboard.type("echo back-$((2+3))");
+  await page.keyboard.press("Enter");
+  await shows(frame, "back-5");
+  await page.keyboard.press("Control+Tab"); // the next screen tab, in the desktop app: the page's
+  await page.keyboard.press("Meta+k"); // a ⌘ key the terminal leaves alone
+  await expect.poll(heard).toEqual(["Ctrl+Tab", "Meta+k"]);
+});
+
+test("the shell's end is shown, and Start again starts it anew", async ({ page }) => {
+  const { frame, instance } = await openTerminal(page, folder());
+  await settled(frame);
+  await page.keyboard.type("exit 3");
+  await page.keyboard.press("Enter");
+  // where the dashboard lets an app close its own instance (instances.close, protocol 1.3), the app closes it
+  const closed = async () =>
+    !(
+      (await (await page.request.get(`/api/apps?gatherer=${GATHERER}`)).json()) as { instances: { id: string }[] }
+    ).instances.some((i) => i.id === instance);
+  const cover = panel(page).locator("#cover");
+  await expect.poll(async () => (await closed()) || (await cover.isVisible())).toBe(true);
+  if (await closed()) {
+    // (its panel the dashboard's to drop: until it does, it shows the shell's end)
+    await expect.poll(async () => (await pane(page).count()) === 0 || (await cover.isVisible())).toBe(true);
+    return;
+  }
+  await expect(cover).toContainText("The shell exited (status 3).");
+  await expect(panel(page).locator("#state")).toHaveText("Exited");
+  await panel(page).getByRole("button", { name: "Start again" }).click();
+  await expect(cover).toBeHidden();
+  await expect.poll(async () => (await screen(frame)).some((l) => l.includes("exit 3"))).toBe(false); // drawn anew
+  await settled(frame);
+  await page.keyboard.type("echo anew-$((3+4))"); // the keys given it again
+  await page.keyboard.press("Enter");
+  await shows(frame, "anew-7");
+});

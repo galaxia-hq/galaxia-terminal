@@ -1,0 +1,21 @@
+# Terminal: the user's own login shell in a folder, in a panel -- what the dashboard's page once opened itself (its plain
+# shells). Each instance is one shell, started as it opens, in the instance's folder: where a new agent would start (the
+# new-tab page's directory), or an actor's own when added to it (on_task "folder": opened at the actor's directory and
+# shown with its task, its agents not attached). Any number of them (instances "many"), each its own. No tools, no
+# instructions: it is the user's, not an agent's. Its backend is a process of its own (galaxia_terminal/backend.py, a
+# plain program written with galaxia_app), its panel xterm.js (panel/, built by src/build.mjs).
+name = "terminal"
+label = "Terminal"
+version = "1"
+description = "your own shell in a folder, beside your actors"
+instances = "many"
+access = "task"
+on_task = "folder"
+mark = "mark.svg"
+galaxia = "1.2"
+
+[backend]
+command = ["python", "-m", "galaxia_terminal.backend"]
+
+[panel]
+entry = "panel/index.html"

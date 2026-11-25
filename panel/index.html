@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminal</title>
+<link rel="stylesheet" href="/_galaxia/kit.css">
+<link rel="stylesheet" href="vendor/xterm.css">
+<link rel="stylesheet" href="panel.css">
+<script src="/_galaxia/galaxia.js"></script>
+</head>
+<body>
+<header class="bar">
+  <svg class="mark" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.25 2.75h9.5a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-7.5a1.5 1.5 0 0 1 1.5-1.5zM4.5 6.25l2 1.75-2 1.75M8.25 10.25h3.25" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <span id="path" class="path"><span id="path-text" dir="ltr"></span></span>
+  <span id="state" class="state" hidden></span>
+</header>
+<main id="frame" class="frame">
+  <div id="term" class="host"></div>
+  <div id="cover" class="cover" hidden>
+    <div id="cover-text" class="desc"></div>
+    <button id="again" type="button" class="primary">Start again</button>
+    <div id="cover-err" class="err" hidden></div>
+  </div>
+</main>
+<script type="module" src="terminal.js"></script>
+</body>
+</html>

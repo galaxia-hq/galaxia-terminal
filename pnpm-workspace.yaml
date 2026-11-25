@@ -1,0 +1,3 @@
+# esbuild (src/build.mjs) needs no install script: its binary comes as its platform package
+allowBuilds:
+  esbuild: false
