@@ -35,7 +35,7 @@ READ_SIZE = 65536                       # the most read of what it printed at on
 COLS, ROWS = (20, 500), (5, 200)        # the sizes a terminal may be: least and most columns, and rows
 HANG_UP_WAIT = 2.0                      # seconds a shell hung up has to end before it is killed
 
-#: What Galaxia sets for an app's process (application_layer/dashboard/apps/process.py's `environment`, galaxia_app's
+#: What Galaxia sets for an app's process (application_layer/server/apps/process.py's `environment`, galaxia_app's
 #: NAME_ENV and CLOCK_ENV): the app's name, which marks a process the dashboard started as an app; a test dashboard's
 #: clock; and Python's unbuffered output, the app's stdout being the protocol's. None of it the user's.
 GALAXIA = ("GALAXIA_APP", "GALAXIA_CLOCK_BEHIND", "PYTHONUNBUFFERED")

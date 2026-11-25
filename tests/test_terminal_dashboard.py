@@ -66,7 +66,7 @@ class DashboardTest(HomeBase):
     def tearDown(self):
         # its streams ended before the dashboard stops (HomeBase's): the instance closed, so its shell ends and they
         # say so -- a stream the dashboard is still relaying as it stops is cut off, which uvicorn logs
-        if not self.d._closed and self.inst.id in [i.id for i in self.d.host.instances_of("g", "terminal")]:
+        if not self.d.closed and self.inst.id in [i.id for i in self.d.instances("g", "terminal")]:
             self.d.post("/api/apps/close", {"gatherer": "g", "instance": self.inst.id})
         for out in self.outs:
             out.ended.wait(10)
@@ -90,7 +90,7 @@ class DashboardTest(HomeBase):
 
     def test_a_shell_in_its_folder_streamed_typed_into_and_sized(self):
         self.assertEqual(self.inst.title, "work")
-        self.assertIsNotNone(self.d.host.backend("terminal").process.pid)              # a process of its own
+        self.assertNotIn(self.d.backend_pid("terminal"), (None, self.d.pid))           # a process of its own
         out = self.stream()
         self.assertEqual(out.first()["path"], self.work)
         self.type(b"echo m-$((40+2)); pwd\r")
@@ -129,7 +129,7 @@ class DashboardTest(HomeBase):
     def test_the_apps_end_ends_its_shells(self):
         out = self.stream()
         pid = pid_of(out, self.type)
-        app = self.d.host.backend("terminal").process.pid
+        app = self.d.backend_pid("terminal")
         for s in self.reading:                                                      # (its panel gone first)
             s.close()
         self.reading = []
@@ -141,7 +141,7 @@ class DashboardTest(HomeBase):
         out = self.stream()
         self.type(b"exit 3\r")
         self.assertEqual(out.exited()["exited"], 3)
-        listed = lambda: [i.id for i in self.d.host.instances_of("g", "terminal")]  # noqa: E731
+        listed = lambda: [i.id for i in self.d.instances("g", "terminal")]  # noqa: E731
         if backend.CLOSE in definition.CALLS:                                       # 1.3: its instance closed
             self.assertTrue(until(lambda: self.inst.id not in listed()), "its instance is still open")
         else:                                                                       # 1.2: open, its panel says so
