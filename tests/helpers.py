@@ -1,6 +1,6 @@
 """What the Terminal app's Python tests share: its folder (where its app.toml is), an environment that starts a plain,
 predictable shell (/bin/sh, in a home of the test's own: no one's rc files), what a shell's stream of frames has said
-(`Output`), whether a process is gone, and a shell's pid read from what it prints."""
+(`Output`), whether a process is gone, and a shell's pid -- or one it started -- read from what it prints."""
 
 import os
 import queue
@@ -102,6 +102,14 @@ def pid_of(out: Output, typed: Callable[[bytes], object]) -> int:
     typed(b"echo pid-$$-pid\r")
     got = re.search(rb"pid-(\d+)-pid", out.until(re.compile(rb"pid-\d+-pid")))
     return int(got.group(1))
+
+
+def started(out: Output, typed: Callable[[bytes], object], command: str, tag: str) -> int:
+    """`command` typed into the shell, ending with its echo of `tag`-<a pid> -`tag` -> that pid. ("$! " not "$!-" nor
+    "$!;": no history expansion in bash.)"""
+    typed(f"{command}\r".encode())
+    pattern = re.compile(rf"{tag}-(\d+) -{tag}".encode())               # (what was typed, echoed, has no digits there)
+    return int(pattern.search(out.until(pattern)).group(1))
 
 
 def gone(pid: int, timeout: float = 10.0) -> bool:

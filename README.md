@@ -34,10 +34,12 @@ and its size as it changes. Out of sight (a tab not shown) it lets its stream go
 shown again. Esc, and Ctrl keys a shell uses, are the shell's; the dashboard's own keys (⌃Tab, and ⌘ keys the terminal
 leaves alone) go to the dashboard.
 
-The shell ends -- hung up, as a window closed is, then killed if it is still there -- when its Terminal is closed and
-when the app's process ends. A task closed leaves it running. When the shell exits by itself, the Terminal closes,
-where Galaxia lets an app close its instance (`instances.close`, protocol 1.3); on a Galaxia without it, the panel shows
-that the shell exited, with **Start again**.
+The shell ends, with everything it started, when its Terminal is closed and when the app's process ends: every
+process of its session (its pseudo-terminal's) -- its jobs, whatever process group each is in -- hung up, as a window
+closed is, then killed if it is still there (a job run with `nohup` too). What left the session (`setsid`, a daemon,
+tmux's server) is not the Terminal's and runs on. A task closed leaves it running. When the shell exits by itself, the
+Terminal closes, where Galaxia lets an app close its instance (`instances.close`, protocol 1.3); on a Galaxia without
+it, the panel shows that the shell exited, with **Start again**.
 
 ## Develop
 

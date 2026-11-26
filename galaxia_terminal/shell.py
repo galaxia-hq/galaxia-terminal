@@ -8,7 +8,9 @@ and its end -- by itself, or hung up as a window closed is. The standard library
                                        terminal's own
     Shell(cwd, env, program, cols, rows, on_end)
                                        one running: `write`, `resize`, `after` (what it printed after a byte),
-                                       `end` (hung up, then killed), `exited` once it has ended
+                                       `end` (hung up, then killed: it and everything it runs), `exited` once it has
+                                       ended
+    session(sid)                       the processes of a session that are still running
 """
 
 import errno
@@ -16,9 +18,11 @@ import os
 import secrets
 import signal
 import struct
+import subprocess
 import threading
+import time
 import warnings
-from typing import Callable, Dict, Mapping, Optional, Tuple
+from typing import Callable, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlsplit
 
 try:                                    # a pseudo-terminal, and the user's account: Unix only
@@ -34,6 +38,7 @@ KEEP = 512 * 1024                       # how much of what a shell printed is ke
 READ_SIZE = 65536                       # the most read of what it printed at once
 COLS, ROWS = (20, 500), (5, 200)        # the sizes a terminal may be: least and most columns, and rows
 HANG_UP_WAIT = 2.0                      # seconds a shell hung up has to end before it is killed
+PROC = "/proc"                          # Linux's processes, a folder each (elsewhere, macOS's: `ps`)
 
 #: What Galaxia sets for an app's process (application_layer/server/apps/process.py's `environment`, galaxia_app's
 #: NAME_ENV and CLOCK_ENV): the app's name, which marks a process the dashboard started as an app; a test dashboard's
@@ -116,6 +121,51 @@ def environment(environ: Mapping[str, str], cwd: str, program: str, library: Opt
     return env
 
 
+def _processes() -> List[Tuple[int, int, str]]:
+    """Every process: (its id, its session's, its state -- Z or X: ended, not yet reaped). Linux's /proc (each one's
+    stat); elsewhere `ps`, each one's session asked of the system (macOS's `ps -o sess` doesn't say it)."""
+    found = []
+    if os.path.isdir(os.path.join(PROC, "self")):
+        for name in os.listdir(PROC):
+            if not name.isdigit():
+                continue
+            try:
+                with open(os.path.join(PROC, name, "stat"), "rb") as fh:
+                    stat = fh.read().decode(errors="replace")
+                rest = stat[stat.rindex(")") + 2:].split()      # after its name, which may hold spaces and ")"
+                found.append((int(name), int(rest[3]), rest[0]))  # state, ppid, pgrp, session, ...
+            except (OSError, ValueError, IndexError):           # gone meanwhile
+                pass
+        return found
+    try:
+        listed = subprocess.run(["ps", "-A", "-o", "pid=,stat="], capture_output=True, text=True, check=False).stdout
+    except OSError:
+        return found
+    for line in listed.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0].isdigit():
+            try:
+                found.append((int(parts[0]), os.getsid(int(parts[0])), parts[1][:1]))
+            except OSError:                                     # gone meanwhile
+                pass
+    return found
+
+
+def session(sid: int) -> List[int]:
+    """The processes of session `sid` that are still running (not ended, waiting to be reaped)."""
+    return [pid for pid, s, state in _processes() if s == sid and state not in ("Z", "X")]
+
+
+def _exists(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def clamp(cols: int, rows: int) -> Tuple[int, int]:
     """A terminal's size as it may be."""
     return max(COLS[0], min(int(cols), COLS[1])), max(ROWS[0], min(int(rows), ROWS[1]))
@@ -126,7 +176,14 @@ class Shell:
     own), what it printed (`out`, the last KEEP bytes, ending at byte `printed` of all it printed), and `exited`, its exit
     code once it has ended (-1: not known). `changed` is notified at each change of them. `on_end(shell)` is told once
     it has ended, by itself or hung up (`ended_by_us`: hung up or killed here). `streams`: how many panels' streams it
-    has served (the backend's count); `id`, its own, which a shell started in its place has another of."""
+    has served (the backend's count); `id`, its own, which a shell started in its place has another of.
+
+    What it runs is ended with it: every process of its session -- the shell, and each process it started that has not
+    left the session (setsid) -- whatever process group each is in. A shell with job control puts each job in a group
+    of its own, and not every shell passes a hang-up on to its jobs (dash, Linux's /bin/sh, doesn't), so hanging up the
+    shell's group, and its terminal's foreground one, would leave them running. A job run with nohup is still in the
+    session: it outlives the hang-up, and is killed with the rest. One that left the session (a daemon, tmux's server,
+    `setsid`) is no longer the terminal's: it is left alone."""
 
     def __init__(self, cwd: str, env: Dict[str, str], program: str, cols: int = 120, rows: int = 32,
                  on_end: Optional[Callable[["Shell"], None]] = None):
@@ -137,7 +194,7 @@ class Shell:
         self.printed = 0                         # how many bytes it printed in all
         self.exited: Optional[int] = None
         self.ended_by_us = False
-        self._hung: set = set()                  # the process groups it hung up (`hang_up`)
+        self.reaped = False                      # its process reaped: its number free for another one
         self.changed = threading.Condition()
         self.fd_lock = threading.Lock()          # its fd used (`_use_fd`) or closed (`_finish`) by one at a time
         self.closed = False                      # its fd closed, once its process has ended
@@ -209,49 +266,57 @@ class Shell:
 
     # -- its end
 
-    def _groups(self) -> set:
-        """The process groups to signal: the shell's own, and its terminal's foreground one (a program it runs)."""
-        groups = {self.pid}
-        try:
-            fg = self._use_fd(os.tcgetpgrp)
-            if isinstance(fg, int) and fg > 0:
-                groups.add(fg)
-        except OSError:
-            pass
-        return groups
+    def _session(self) -> List[int]:
+        """What is left of its session, running (`session`). Nothing once its number is another process's: a session
+        lasts while anything is in it, and the system gives no new process the number of a session that lasts, so a
+        process numbered as the shell after it was reaped means its session is gone -- one of that number is someone
+        else's."""
+        if self.reaped and _exists(self.pid):
+            return []
+        return session(self.pid)
 
-    def _signal(self, groups: set, *sigs: int) -> None:
-        for group in groups:
+    def _signal(self, pids: List[int], *sigs: int) -> None:
+        for pid in pids:
             for sig in sigs:
                 try:
-                    os.killpg(group, sig)
+                    os.kill(pid, sig)
                 except OSError:
                     pass
 
     def hang_up(self) -> None:
-        """Hung up, as a terminal window closed is: SIGHUP, and SIGCONT for one stopped, to its process group and its
-        terminal's foreground one. Nothing once it has ended."""
+        """Hung up, as a terminal window closed is: SIGHUP, and SIGCONT for one stopped, to every process of its session
+        (class doc) -- also when the shell has ended by itself, to what it left running."""
         if self.exited is None:
             self.ended_by_us = True
-            self._hung = self._groups()
-            self._signal(self._hung, signal.SIGHUP, signal.SIGCONT)
+        self._signal(self._session(), signal.SIGHUP, signal.SIGCONT)
 
     def kill(self) -> None:
-        """Killed (SIGKILL), with what it runs in the foreground: one still there a while after it was hung up."""
+        """Killed (SIGKILL), with every process of its session: what is still there a while after it was hung up."""
         if self.exited is None:
             self.ended_by_us = True
-            self._signal(self._hung | self._groups(), signal.SIGKILL)
+        self._signal(self._session(), signal.SIGKILL)
+
+    def left(self, until: float, kill: bool = False) -> bool:
+        """Whether anything of its session is still running at time `until` (time.time()'s), looked at until then;
+        `kill`: what is left killed each time it is looked at (what a process starts as it is killed, too)."""
+        while True:
+            running = self._session()
+            if not running:
+                return False
+            if kill:
+                self._signal(running, signal.SIGKILL)
+            if time.time() >= until:
+                return True
+            time.sleep(0.05)
 
     def end(self, wait: float = HANG_UP_WAIT) -> None:
-        """Ended, as a terminal window closed ends it (`hang_up`); still there after `wait` seconds, killed. Returns once
-        it has ended (or `wait` seconds after the kill); at once if it had ended already."""
-        if self.exited is not None:
-            return
+        """Ended, with everything it runs, as a terminal window closed ends it (`hang_up`); what is still there after
+        `wait` seconds, killed. Returns once nothing of its session runs and the shell is reaped (or `wait` seconds
+        after the kill)."""
         self.hang_up()
+        if self.left(time.time() + wait):
+            self.left(time.time() + wait, kill=True)
         self.reader.join(wait)
-        if self.reader.is_alive():
-            self.kill()
-            self.reader.join(wait)
 
     def _follow(self) -> None:
         """What it prints, until it ends: kept, its readers woken; then its end (`_finish`), and `on_end` told."""
@@ -283,6 +348,7 @@ class Shell:
             code = os.waitstatus_to_exitcode(status)
         except ChildProcessError:
             code = -1
+        self.reaped = True
         with self.fd_lock:
             self.closed = True
             try:
@@ -295,4 +361,4 @@ class Shell:
 
 
 __all__ = ["AVAILABLE", "KEEP", "COLS", "ROWS", "HANG_UP_WAIT", "GALAXIA", "AGENT", "HARNESS", "OUTER_TERMINAL",
-           "DROPPED", "TERMINAL", "login_shell", "environment", "clamp", "Shell"]
+           "DROPPED", "TERMINAL", "login_shell", "environment", "clamp", "session", "Shell"]

@@ -1,11 +1,16 @@
 """Terminal's backend on FakeGalaxia (galaxia_app.testing): each instance one shell, started as it opens in its folder,
 a login shell; what it prints streamed and kept, so a panel that comes back draws it again; keys typed and echoed; its
-size; its environment cleaned of Galaxia's and an agent's; it ended when its instance closes and when the app ends, not
-when its task sleeps; its own exit told -- its instance closed where the dashboard serves instances.close, else its
-panels told it exited -- and started again."""
+size; its environment cleaned of Galaxia's and an agent's; it ended, with everything it runs (but what left its
+session), when its instance closes and when the app ends, not when its task sleeps; its own exit told -- its instance
+closed where the dashboard serves instances.close, else its panels told it exited -- and started again. And the
+processes of a session (shell.session), read from Linux's /proc -- a made-up one, so on any system -- and from ps."""
 
 import os
 import re
+import signal
+import subprocess
+import sys
+import tempfile
 import time
 import unittest
 import unittest.mock
@@ -14,7 +19,20 @@ from galaxia_app import Invalid, definition
 from galaxia_app.testing import FakeGalaxia, hello
 
 from galaxia_terminal import backend, shell
-from helpers import FOLDER, Output, TempHome, gone, pid_of, plain_environ
+from helpers import FOLDER, Output, TempHome, gone, pid_of, plain_environ, started
+
+#: A program that leaves the terminal's session (as a daemon does: forked, setsid) and runs on, its pid printed first.
+LEAVES = ("import os, time; os.fork() and os._exit(0); os.setsid(); print(\"lf-%d -lf\" % os.getpid(), flush=True); "
+          "n = os.open(os.devnull, os.O_RDWR); [os.dup2(n, fd) for fd in (0, 1, 2)]; time.sleep(300)")
+
+
+def end_alone(pid: int) -> None:
+    """Process `pid` killed if it still runs in a session of its own (what a test left running on purpose)."""
+    try:
+        if os.getsid(pid) == pid:
+            os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
 
 
 class TerminalTest(TempHome):
@@ -120,12 +138,21 @@ class TerminalTest(TempHome):
         out.ready()
         typed = self.typer(inst)
         pid = pid_of(out, typed)
-        typed(b"sleep 300 & echo bg-$! -bg\r")                # ("$! " not "$!-": no history expansion in bash)
-        bg = int(re.search(rb"bg-(\d+) -bg", out.until(re.compile(rb"bg-\d+ -bg"))).group(1))
-        typed(b"sleep 301\r")                                   # in the foreground
+        runs = {
+            "a background job": started(out, typed, "sleep 300 & echo bg-$! -bg", "bg"),   # a group of its own
+            "a stopped job": started(out, typed, "sleep 301 & kill -STOP $! ; echo st-$! -st", "st"),
+            "one the shell let go of": started(out, typed, "(sleep 302 & echo lg-$! -lg)", "lg"),   # no job of its
+            "one run with nohup": started(out, typed, "nohup sleep 303 </dev/null >/dev/null 2>&1 & echo nh-$! -nh",
+                                          "nh"),                # deaf to the hang-up: killed after it
+        }
+        left = started(out, typed, f"'{sys.executable}' -c '{LEAVES}'", "lf")   # left its session: not the shell's
+        self.addCleanup(end_alone, left)
+        typed(b"sleep 304\r")                                   # in the foreground
         self.fake.close(inst)
         self.assertTrue(gone(pid), "the shell still runs")
-        self.assertTrue(gone(bg), "its background job still runs")
+        for what, job in runs.items():
+            self.assertTrue(gone(job), f"{what} still runs")
+        self.assertFalse(gone(left, timeout=0.5), "what left its session was ended too")
         self.assertEqual(out.exited()["exited"] is not None, True)
         self.assertNotIn("instances.close", [c for c, _ in self.fake.calls])   # closed by the dashboard: not again
 
@@ -146,10 +173,11 @@ class TerminalTest(TempHome):
             inst = self.fake.open(folder=self.work)
             out = self.out(inst)
             out.ready()
-            pids.append(pid_of(out, self.typer(inst)))
+            typed = self.typer(inst)
+            pids += [pid_of(out, typed), started(out, typed, "(sleep 300 & echo lg-$! -lg)", "lg")]
         self.fake.terminal.end_all()                             # what follows galaxia.run() in its program
         for pid in pids:
-            self.assertTrue(gone(pid), f"shell {pid} still runs")
+            self.assertTrue(gone(pid), f"{pid} still runs")
         self.assertRaises(Invalid, self.fake.terminal.start, self.fake.galaxia.at(inst))   # and none started after
 
     def test_a_task_closed_leaves_its_shell_running(self):
@@ -228,6 +256,42 @@ class TerminalTest(TempHome):
         with self.assertRaises(Exception) as caught:               # a folder that isn't there: not opened
             self.fake.open(folder=os.path.join(self.dir, "gone"))
         self.assertIn("no folder", str(caught.exception))
+
+
+class SessionTest(unittest.TestCase):
+    """shell.session: the processes of a session still running -- on Linux from /proc, elsewhere from ps."""
+
+    def test_from_proc(self):                                    # a made-up /proc: each process's stat
+        stats = {
+            "101": "101 (sh) S 1 101 101 34816 101 4194560 0 0",            # the session's leader
+            "102": "102 (sleep) S 101 102 101 34816 104 1077936128 0 0",    # a job: a group of its own
+            "103": "103 (a (b) c) R 101 103 101 34816 104 4194304 0 0",     # its name with spaces and ")"
+            "104": "104 (sleep) Z 102 102 101 34816 104 4227084 0 0",       # ended, not reaped
+            "105": "105 (other) S 1 105 105 0 -1 4194560 0 0",              # another session
+            "106": "",                                                      # ended as it was read
+        }
+        with tempfile.TemporaryDirectory() as proc:
+            for name in ("self", "net", "107"):                  # not a process, or one gone (no stat)
+                os.makedirs(os.path.join(proc, name))
+            for pid, stat in stats.items():
+                os.makedirs(os.path.join(proc, pid))
+                with open(os.path.join(proc, pid, "stat"), "w") as fh:
+                    fh.write(stat + "\n")
+            with unittest.mock.patch.object(shell, "PROC", proc):
+                self.assertEqual(sorted(shell.session(101)), [101, 102, 103])
+                self.assertEqual(shell.session(105), [105])
+
+    def test_from_ps_and_from_this_system(self):
+        leader = subprocess.Popen(["/bin/sh", "-c", "sleep 30 & echo $!; wait"], stdout=subprocess.PIPE,
+                                  start_new_session=True, text=True)
+        self.addCleanup(leader.wait)
+        self.addCleanup(os.killpg, leader.pid, signal.SIGKILL)
+        self.addCleanup(leader.stdout.close)
+        job = int(leader.stdout.readline())
+        with unittest.mock.patch.object(shell, "PROC", os.path.join(tempfile.gettempdir(), "no-such-proc")):
+            self.assertEqual(sorted(shell.session(leader.pid)), sorted([leader.pid, job]))
+        self.assertEqual(sorted(shell.session(leader.pid)), sorted([leader.pid, job]))   # /proc where there is one
+        self.assertEqual(shell.session(os.getsid(0)).count(os.getpid()), 1)
 
 
 if __name__ == "__main__":

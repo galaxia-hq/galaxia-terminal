@@ -2,8 +2,8 @@
 its own, started by the dashboard as it opens an instance as the page opens one -- a shell started in the instance's
 folder; what it prints streamed to its panel over the app's own origin (frames, as galaxia.stream reads them); keys typed
 and echoed; its size; its environment the dashboard's, less what ties it to Galaxia or to the agent session the
-dashboard runs in; ended when its instance closes and when the app's process ends with the dashboard; its own exit told
-(its instance closed, where this Galaxia serves instances.close)."""
+dashboard runs in; ended, with what it runs, when its instance closes, and when the app's process ends with the
+dashboard; its own exit told (its instance closed, where this Galaxia serves instances.close)."""
 
 import http.client
 import json
@@ -17,7 +17,10 @@ from application_layer.testing import Dashboard, HomeBase, until
 from galaxia_app import definition, frames
 
 from galaxia_terminal import backend, shell
-from helpers import FOLDER, Output, gone, pid_of
+from helpers import FOLDER, Output, gone, pid_of, started
+
+#: Variables of the user's own, the dashboard started with them: a shell has them as they were.
+MINE = {"TERMINAL_TEST_KEPT": "a value = kept, 'as' it \"is\"", "TERMINAL_TEST_EMPTY": ""}
 
 
 class Streamed:
@@ -56,7 +59,7 @@ class DashboardTest(HomeBase):
         agent = {"AG_ACTOR": "c1", "AG_DASHBOARD": "http://127.0.0.1:1", "CLAUDECODE": "1",
                  "CLAUDE_CODE_SESSION_ID": "s-1", "CODEX_THREAD_ID": "t-1", "TERM_PROGRAM": "tmux", "TMUX": "x",
                  "ANTHROPIC_BASE_URL": "http://127.0.0.1:1/h/g/"}          # (its model through ag's hook server)
-        env = unittest.mock.patch.dict(os.environ, {"SHELL": "/bin/sh", "HOME": home, "ENV": "", **agent})
+        env = unittest.mock.patch.dict(os.environ, {"SHELL": "/bin/sh", "HOME": home, "ENV": "", **agent, **MINE})
         env.start()                                     # what the dashboard, and so the app's process, is started with
         self.addCleanup(env.stop)
         self.d = Dashboard(apps=[FOLDER]).within(self)
@@ -106,24 +109,28 @@ class DashboardTest(HomeBase):
         self.type(f"'{sys.executable}' -c 'import json, os; print(\"ENV:\" + json.dumps(dict(os.environ)))'\r".encode())
         got = re.search(rb"\nENV:(\{.*\})\r\n", out.until(re.compile(rb"\nENV:\{.*\}\r\n")))
         env = json.loads(got.group(1))
-        # what the dashboard runs in (the agent session it was started in, above, among it): the shell's, less
-        # shell.DROPPED; nothing Galaxia adds for the app's process -- GALAXIA_APP, its library on PYTHONPATH, ... --
-        # comes through; AG_HOME (`ag` in it: the dashboard's home) and a terminal's own are added
-        own = {"TERM", "COLORTERM", "PWD", "SHELL", "AG_HOME"}
-        theirs = {k: v for k, v in os.environ.items() if k not in shell.DROPPED and k != "ANTHROPIC_BASE_URL"}
+        # what the app takes out of what the dashboard runs in: shell.DROPPED -- the agent session the dashboard was
+        # started in (above, among it), what Galaxia set for the app's process (GALAXIA_APP, ...) --, an
+        # ANTHROPIC_BASE_URL pointed at ag's hook server, and Galaxia's library, which it put first on PYTHONPATH
+        self.assertEqual(sorted(set(env) & shell.DROPPED), [])
         self.assertNotIn("ANTHROPIC_BASE_URL", env)
-        shells = {"SHLVL", "_", "PATH"}                  # what a login shell sets itself (PATH: /etc/profile orders it)
-        self.assertEqual(sorted(set(env) - set(theirs) - own - shells), [])
-        self.assertEqual(sorted(set(theirs) - set(env)), [])
-        self.assertEqual([k for k in theirs if k not in own | shells and env[k] != theirs[k]], [])
+        library = os.path.realpath(backend.LIBRARY)
+        self.assertNotIn(library, [os.path.realpath(p) for p in env.get("PYTHONPATH", "").split(os.pathsep) if p])
+        # what it sets: a terminal's own; and AG_HOME, `ag` in it: the dashboard's home
         self.assertEqual((env["TERM"], env["COLORTERM"], env["SHELL"], os.path.realpath(env["PWD"]), env["AG_HOME"]),
                          ("xterm-256color", "truecolor", "/bin/sh", self.work, self.home))
+        # and the rest is what the dashboard runs in, the user's own as they were -- what else is there is the
+        # machine's: what a login shell's startup files add or change (/etc/profile orders PATH; Ubuntu's adds
+        # XDG_DATA_DIRS), and what the dashboard keeps from its apps (a harness session's own variables)
+        self.assertEqual(({k: env.get(k) for k in MINE}, env["HOME"]), (MINE, os.environ["HOME"]))
 
-    def test_closing_its_instance_ends_its_shell(self):
+    def test_closing_its_instance_ends_its_shell_and_what_it_runs(self):
         out = self.stream()
         pid = pid_of(out, self.type)
+        job = started(out, self.type, "(sleep 300 & echo lg-$! -lg)", "lg")    # in no group the shell signals
         self.d.post("/api/apps/close", {"gatherer": "g", "instance": self.inst.id})
         self.assertTrue(gone(pid), "the shell outlived its instance")
+        self.assertTrue(gone(job), "what it ran outlived its instance")
         out.exited()
 
     def test_the_apps_end_ends_its_shells(self):
