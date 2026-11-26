@@ -5,6 +5,7 @@
 // frame with nothing in it focused (as WebKit opens it) the terminal's; a failed exit shown, a clean one closing it.
 import { appOrigin, closePanel, expect, test } from "./galaxia/test";
 import { GATHERER } from "./galaxia/home";
+import { pickTheme } from "./galaxia/app-panels";
 import { clickIn, folder, frameOf, isOpen, openTerminal, pane, panel, screen, settled, shows } from "./terminal-home";
 
 test("a Terminal opened from the new-tab page: the user's shell in its directory, typed into at once", async ({ page }) => {
@@ -76,11 +77,7 @@ test("its colours are the theme's, light and dark", async ({ page }) => {
         body: getComputedStyle(document.body).backgroundColor,
       };
     });
-  const pick = async (theme: string) => {
-    await page.locator("#about-btn").click();
-    await page.locator(`[data-theme-pick="${theme}"]`).click();
-    await page.keyboard.press("Escape");
-  };
+  const pick = (theme: string) => pickTheme(page, theme); // as the user picks it: in Settings
   const DARK = { theme: "dark", background: "#1f1f1d", foreground: "#e8e6e0", red: "#ff6b80", body: "rgb(31, 31, 29)" };
   await expect.poll(colours).toEqual(DARK); // the page's own until one is picked
   await pick("light");
