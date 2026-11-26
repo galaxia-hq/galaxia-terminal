@@ -2,10 +2,10 @@
 // the keys its own at once, `echo hi` typed and its answer drawn; its panel closed and opened again, or the page
 // reloaded, drawing what the shell printed; out of sight a while, then shown, drawing what came meanwhile; its colours
 // the theme's, light and dark; the page's own keys passed back to it and the shell's kept, and keys that come to its
-// frame with nothing in it focused (as WebKit opens it) the terminal's; and the shell's end shown, with Start again.
+// frame with nothing in it focused (as WebKit opens it) the terminal's; a failed exit shown, a clean one closing it.
 import { appOrigin, closePanel, expect, test } from "./galaxia/test";
 import { GATHERER } from "./galaxia/home";
-import { clickIn, folder, frameOf, openTerminal, pane, panel, screen, settled, shows } from "./terminal-home";
+import { clickIn, folder, frameOf, isOpen, openTerminal, pane, panel, screen, settled, shows } from "./terminal-home";
 
 test("a Terminal opened from the new-tab page: the user's shell in its directory, typed into at once", async ({ page }) => {
   const dir = folder();
@@ -138,25 +138,14 @@ test("keys that come to its frame while nothing in it is focused, as WebKit leav
   await shows(frame, "body-16");
 });
 
-test("the shell's end is shown, and Start again starts it anew", async ({ page }) => {
+test("a failed exit is shown, the Terminal kept, and Start again starts the shell anew", async ({ page }) => {
   const { frame, instance } = await openTerminal(page, folder());
   await settled(frame);
   await page.keyboard.type("exit 3");
   await page.keyboard.press("Enter");
-  // where the dashboard lets an app close its own instance (instances.close, protocol 1.3), the app closes it
-  const closed = async () =>
-    !(
-      (await (await page.request.get(`/api/apps?gatherer=${GATHERER}`)).json()) as { instances: { id: string }[] }
-    ).instances.some((i) => i.id === instance);
   const cover = panel(page).locator("#cover");
-  await expect.poll(async () => (await closed()) || (await cover.isVisible())).toBe(true);
-  if (await closed()) {
-    // (its panel the dashboard's to drop: until it does, it shows the shell's end)
-    await expect.poll(async () => (await pane(page).count()) === 0 || (await cover.isVisible())).toBe(true);
-    return;
-  }
   await expect(cover).toContainText("The shell exited (status 3).");
-  await expect(panel(page).locator("#state")).toHaveText("Exited");
+  await expect(panel(page).locator("#state")).toHaveText("Exited (status 3)");
   await panel(page).getByRole("button", { name: "Start again" }).click();
   await expect(cover).toBeHidden();
   await expect.poll(async () => (await screen(frame)).some((l) => l.includes("exit 3"))).toBe(false); // drawn anew
@@ -164,4 +153,15 @@ test("the shell's end is shown, and Start again starts it anew", async ({ page }
   await page.keyboard.type("echo anew-$((3+4))"); // the keys given it again
   await page.keyboard.press("Enter");
   await shows(frame, "anew-7");
+  expect(await isOpen(page, instance)).toBe(true); // kept all along, as a terminal window is on a failed exit
+});
+
+test("a clean exit closes the Terminal", async ({ page }) => {
+  // (as a terminal window closes on one; where the dashboard lets an app close its instance, protocol 1.3: this does)
+  const { frame, instance } = await openTerminal(page, folder());
+  await settled(frame);
+  await page.keyboard.type("exit 0");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => isOpen(page, instance)).toBe(false);
+  await expect(pane(page)).toHaveCount(0);
 });

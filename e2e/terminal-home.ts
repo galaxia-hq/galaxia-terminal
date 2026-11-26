@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Frame, Locator, Page } from "@playwright/test";
 import { appFrame, expect } from "./galaxia/test";
-import { CLAUDE, open } from "./galaxia/home";
+import { CLAUDE, GATHERER, open } from "./galaxia/home";
 
 export const pane = (page: Page) => page.locator("#top-row > .app-pane[data-app=terminal]");
 export const panel = (page: Page) => pane(page).frameLocator("iframe");
@@ -44,6 +44,14 @@ export async function openTerminal(page: Page, dir: string) {
   await expect(panel(page).locator("body[data-ready='1']")).toHaveCount(1, { timeout: 15_000 });
   const src = (await pane(page).locator("iframe").getAttribute("src")) || "";
   return { frame: frameOf(page), instance: new URL(src).searchParams.get("instance") || "", asked, where };
+}
+
+/** Whether the Terminal's instance is open: listed by the dashboard. */
+export async function isOpen(page: Page, instance: string): Promise<boolean> {
+  const got = (await (await page.request.get(`/api/apps?gatherer=${GATHERER}`)).json()) as {
+    instances: { id: string }[];
+  };
+  return got.instances.some((i) => i.id === instance);
 }
 
 /** The Terminal panel's frame (the one open). */

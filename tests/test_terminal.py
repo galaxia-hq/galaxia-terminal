@@ -1,9 +1,10 @@
 """Terminal's backend on FakeGalaxia (galaxia_app.testing): each instance one shell, started as it opens in its folder,
 a login shell; what it prints streamed and kept, so a panel that comes back draws it again; keys typed and echoed; its
-size; its environment cleaned of Galaxia's and an agent's; it ended, with everything it runs (but what left its
-session), when its instance closes and when the app ends, not when its task sleeps; its own exit told -- its instance
-closed where the dashboard serves instances.close, else its panels told it exited -- and started again. And the
-processes of a session (shell.session), read from Linux's /proc -- a made-up one, so on any system -- and from ps."""
+size; its environment cleaned of Galaxia's and an agent's; it hung up, with everything it runs, as a terminal window
+closed hangs up its own, when its instance closes and when the app ends, not when its task sleeps; its own exit told --
+a clean one closes its instance where the dashboard serves instances.close, a failed one leaves it open, its panels
+told how it ended -- and started again. And the processes of a session (shell.session), read from Linux's /proc -- a
+made-up one, so on any system -- and from ps."""
 
 import os
 import re
@@ -26,10 +27,21 @@ LEAVES = ("import os, time; os.fork() and os._exit(0); os.setsid(); print(\"lf-%
           "n = os.open(os.devnull, os.O_RDWR); [os.dup2(n, fd) for fd in (0, 1, 2)]; time.sleep(300)")
 
 
-def end_alone(pid: int) -> None:
-    """Process `pid` killed if it still runs in a session of its own (what a test left running on purpose)."""
+def stopped(pid: int, timeout: float = 10.0) -> bool:
+    """Whether process `pid` is stopped (its state T), within `timeout` seconds."""
+    end = time.time() + timeout
+    while time.time() < end:
+        got = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        if got.startswith("T"):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def end_left(pid: int, sid: int) -> None:
+    """Process `pid` killed if it still runs in session `sid` (what a test left running on purpose)."""
     try:
-        if os.getsid(pid) == pid:
+        if os.getsid(pid) == sid:
             os.kill(pid, signal.SIGKILL)
     except OSError:
         pass
@@ -140,23 +152,28 @@ class TerminalTest(TempHome):
         pid = pid_of(out, typed)
         runs = {
             "a background job": started(out, typed, "sleep 300 & echo bg-$! -bg", "bg"),   # a group of its own
-            "a stopped job": started(out, typed, "sleep 301 & kill -STOP $! ; echo st-$! -st", "st"),
+            "a stopped job": started(out, typed, "sh -c 'kill -STOP $$; exec sleep 301' & echo st-$! -st", "st"),
             "one the shell let go of": started(out, typed, "(sleep 302 & echo lg-$! -lg)", "lg"),   # no job of its
-            "one run with nohup": started(out, typed, "nohup sleep 303 </dev/null >/dev/null 2>&1 & echo nh-$! -nh",
-                                          "nh"),                # deaf to the hang-up: killed after it
         }
-        left = started(out, typed, f"'{sys.executable}' -c '{LEAVES}'", "lf")   # left its session: not the shell's
-        self.addCleanup(end_alone, left)
+        stays = {                                               # as a terminal window closed leaves them
+            "one run with nohup": started(out, typed, "nohup sleep 303 </dev/null >/dev/null 2>&1 & echo nh-$! -nh",
+                                          "nh"),                # deaf to the hang-up
+            "one that left its session": started(out, typed, f"'{sys.executable}' -c '{LEAVES}'", "lf"),
+        }
+        for job in stays.values():
+            self.addCleanup(end_left, job, os.getsid(job))
+        self.assertTrue(stopped(runs["a stopped job"]), "it didn't stop")   # (stopped as it runs, not as it starts)
         typed(b"sleep 304\r")                                   # in the foreground
         self.fake.close(inst)
         self.assertTrue(gone(pid), "the shell still runs")
         for what, job in runs.items():
             self.assertTrue(gone(job), f"{what} still runs")
-        self.assertFalse(gone(left, timeout=0.5), "what left its session was ended too")
+        for what, job in stays.items():
+            self.assertFalse(gone(job, timeout=0.5), f"{what} was ended")
         self.assertEqual(out.exited()["exited"] is not None, True)
         self.assertNotIn("instances.close", [c for c, _ in self.fake.calls])   # closed by the dashboard: not again
 
-    def test_a_shell_that_wont_hang_up_is_killed(self):
+    def test_a_shell_deaf_to_the_hang_up_ends_as_its_terminal_goes(self):
         inst = self.fake.open(folder=self.work)
         out = self.out(inst)
         out.ready()
@@ -165,7 +182,7 @@ class TerminalTest(TempHome):
         typed(b"trap '' HUP; echo trapped-$((5+5))\r")
         out.until(b"trapped-10\r\n")
         self.fake.close(inst)
-        self.assertTrue(gone(pid, timeout=shell.HANG_UP_WAIT * 3))
+        self.assertTrue(gone(pid), "the shell still runs")         # its terminal gone: it read its end
 
     def test_the_apps_end_ends_every_shell(self):
         pids = []
@@ -190,31 +207,39 @@ class TerminalTest(TempHome):
         self.typer(inst)(b"echo still-$((8+1))\r")
         out.until(b"still-9\r\n")
 
-    def test_its_exit_is_told_its_panels_where_the_dashboard_cant_close_its_instance(self):
-        served = [c for c in hello()["calls"] if c != backend.CLOSE]
-        fake = self.make(calls=served)
-        inst = fake.open(folder=self.work)
+    def ended(self, fake, inst, typed: bytes) -> Output:
+        """`typed` into the instance's shell, which ends -> what its stream said, once the app has done what it does as
+        the shell ends (on_end, in the shell's reader, which ends after it)."""
         out = self.out(inst, fake)
         out.ready()
-        self.typer(inst, fake)(b"exit 3\r")
-        self.assertEqual(out.exited()["exited"], 3)
+        held = fake.terminal.shells[inst.id]
+        self.typer(inst, fake)(typed)
+        out.exited()
+        held.reader.join(10)
+        return out
+
+    def test_a_failed_exit_leaves_its_instance_open_its_panels_told(self):
+        for typed, code in ((b"exit 3\r", 3), (b"kill -9 $$\r", -signal.SIGKILL)):   # a status, a signal
+            inst = self.fake.open(folder=self.work)
+            out = self.ended(self.fake, inst, typed)
+            self.assertEqual(out.exited()["exited"], code)
+            self.assertNotIn(backend.CLOSE, [c for c, _ in self.fake.calls])
+            self.assertIn(inst.id, self.fake.dashboard.instances)    # open still, its panel saying how it ended
+            again = self.out(inst, since=0, shell=out.first()["shell"])   # a panel that comes back: the same
+            self.assertEqual(again.exited()["exited"], code)
+            self.assertEqual(self.fake.json(inst, "POST", "in", b"ls\r")[1], {"exited": code})
+
+    def test_any_exit_leaves_its_instance_open_where_the_dashboard_cant_close_it(self):
+        fake = self.make(calls=[c for c in hello()["calls"] if c != backend.CLOSE])
+        inst = fake.open(folder=self.work)
+        self.assertEqual(self.ended(fake, inst, b"exit 0\r").exited()["exited"], 0)
         self.assertNotIn(backend.CLOSE, [c for c, _ in fake.calls])
-        self.assertIn(inst.id, fake.dashboard.instances)          # open still, its panel saying it exited
-        again = self.out(inst, fake, since=0, shell=out.first()["shell"])   # a panel that comes back: the same
-        self.assertEqual(again.exited()["exited"], 3)
-        self.assertEqual(fake.json(inst, "POST", "in", b"ls\r")[1], {"exited": 3})
+        self.assertIn(inst.id, fake.dashboard.instances)
 
     @unittest.skipUnless(backend.CLOSE in definition.CALLS, "this Galaxia's protocol has no instances.close (1.3)")
-    def test_its_exit_closes_its_instance_where_the_dashboard_can(self):
+    def test_a_clean_exit_closes_its_instance_where_the_dashboard_can(self):
         inst = self.fake.open(folder=self.work)
-        out = self.out(inst)
-        out.ready()
-        self.typer(inst)(b"exit 0\r")
-        self.assertEqual(out.exited()["exited"], 0)
-        for _ in range(100):
-            if backend.CLOSE in [c for c, _ in self.fake.calls]:
-                break
-            time.sleep(0.05)
+        self.assertEqual(self.ended(self.fake, inst, b"exit 0\r").exited()["exited"], 0)
         self.assertEqual([a["instance"] for c, a in self.fake.calls if c == backend.CLOSE], [inst.id])
 
     def test_a_shell_that_ended_is_started_again(self):

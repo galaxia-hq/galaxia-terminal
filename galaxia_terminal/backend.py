@@ -16,11 +16,12 @@ opens one -- in a pseudo-terminal of its own. Its panel reads what it prints, ty
     POST size {cols, rows}           its terminal's size
     POST start {cols, rows}          a shell that ended started again, in the same folder -> {shell, path}
 
-The shell is ended, with everything it runs (every process of its session: shell.py's Shell) -- hung up as a window
-closed is, then killed -- when its instance closes, and when the app's process ends (after `galaxia.run()`, or on
-SIGTERM). When it exits by itself, the app closes its instance (`instances.close`, protocol 1.3) where the dashboard
-offers it; where it doesn't, its panel shows it exited. A task closed (the instance put to sleep) leaves it running: it
-comes back as it was."""
+The shell is hung up, as a terminal window closed hangs up its own -- it and every process of its session (shell.py's
+Shell): what is deaf to the hang-up runs on -- when its instance closes, and when the app's process ends (after
+`galaxia.run()`, or on SIGTERM). When it exits by itself, cleanly (status 0), the app closes its instance
+(`instances.close`, protocol 1.3) where the dashboard offers it, as a terminal window closes on a clean exit; else (a
+failure: another status, or a signal), and on a dashboard without it, the instance stays, its panel showing how the
+shell ended, with Start again. A task closed (the instance put to sleep) leaves it running: it comes back as it was."""
 
 import os
 import signal
@@ -153,8 +154,8 @@ class Terminal:
             got.end()
 
     def end_all(self) -> None:
-        """The app's process ending: every shell hung up at once, with what it runs (shell.py's Shell.end), and what is
-        still there after shells.HANG_UP_WAIT killed. Returns once each has ended (or a moment after the kill)."""
+        """The app's process ending: every shell hung up at once, with what it runs (shell.py's Shell.end). Returns once
+        each has ended, or after shells.HANG_UP_WAIT (one deaf to its end runs on)."""
         with self.lock:
             self.ending = True
             running = list(self.shells.values())
@@ -162,17 +163,14 @@ class Terminal:
         for s in running:
             s.hang_up()
         until = time.time() + shells.HANG_UP_WAIT
-        left = [s for s in running if s.left(until)]
-        until = time.time() + shells.HANG_UP_WAIT
-        for s in left:
-            s.left(until, kill=True)
         for s in running:
             s.reader.join(max(0.0, until - time.time()))
 
     def _ended(self, here: Any, s: shells.Shell) -> None:
-        """The instance's shell ended (shell.py's on_end): by itself, its instance closed where the dashboard serves
-        instances.close; else (and when it was ended here) nothing more -- its panels' streams say it exited."""
-        if s.ended_by_us or self.ending:
+        """The instance's shell ended (shell.py's on_end): by itself and cleanly (status 0), its instance closed where
+        the dashboard serves instances.close; else (a failure, ended here, or no instances.close) nothing more -- its
+        panels' streams say how it ended, and Start again starts another."""
+        if s.ended_by_us or self.ending or s.exited != 0:
             return
         with self.lock:
             if self.shells.get(here.instance.id) is not s:

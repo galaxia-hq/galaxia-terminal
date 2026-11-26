@@ -141,13 +141,16 @@ function began(head) {
   if (head.fresh) focus();
 }
 
+/** The shell ended: how, said -- its status, or the signal that ended it (a negative code) -- with Start again. (Where
+ * it exited cleanly the app closes the Terminal, on a dashboard that lets it: this is seen a moment at most.) */
 function exited(code) {
   st.exited = typeof code === "number" ? code : -1;
   st.running = false;
+  const how = st.exited < 0 ? `signal ${-st.exited}` : `status ${st.exited}`;
   const state = $("state");
   state.hidden = false;
-  state.textContent = "Exited";
-  cover(st.exited > 0 ? `The shell exited (status ${st.exited}).` : "The shell exited.");
+  state.textContent = st.exited < 0 ? `Ended (${how})` : `Exited (${how})`;
+  cover(st.exited < 0 ? `The shell was ended (${how}).` : `The shell exited (${how}).`);
 }
 
 function failed(e) {

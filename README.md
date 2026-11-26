@@ -3,8 +3,8 @@
 Your own shell in a folder, beside your actors: your login shell, started where a new actor there would start (the
 new-tab page's directory, or an actor's own when you add it to one), in a panel drawn by
 [xterm.js](https://xtermjs.org) with the dashboard's terminal colours, light or dark. Close its panel and the shell
-runs on; open it again and it draws what the shell printed. Close the Terminal and its shell ends, with everything it
-runs, as a terminal window's does. It has no tools and tells agents nothing: it is yours.
+runs on; open it again and it draws what the shell printed. Close the Terminal and its shell is hung up, with
+everything it runs, as a terminal window's is. It has no tools and tells agents nothing: it is yours.
 
 An app of [Galaxia](https://github.com/szeighami/Galaxia) (`app.toml`: what it is, what it may do). Its backend is the
 Python package `galaxia_terminal` (`python -m galaxia_terminal.backend`), its panel `panel/`.
@@ -34,12 +34,14 @@ and its size as it changes. Out of sight (a tab not shown) it lets its stream go
 shown again. Esc, and Ctrl keys a shell uses, are the shell's; the dashboard's own keys (⌃Tab, and ⌘ keys the terminal
 leaves alone) go to the dashboard.
 
-The shell ends, with everything it started, when its Terminal is closed and when the app's process ends: every
-process of its session (its pseudo-terminal's) -- its jobs, whatever process group each is in -- hung up, as a window
-closed is, then killed if it is still there (a job run with `nohup` too). What left the session (`setsid`, a daemon,
-tmux's server) is not the Terminal's and runs on. A task closed leaves it running. When the shell exits by itself, the
-Terminal closes, where Galaxia lets an app close its instance (`instances.close`, protocol 1.3); on a Galaxia without
-it, the panel shows that the shell exited, with **Start again**.
+When its Terminal is closed, and when the app's process ends, the shell is hung up as a terminal window closed hangs
+up its own: its terminal goes, so the shell reads its end, and every process of its session (its pseudo-terminal's) --
+its jobs, whatever process group each is in -- is sent SIGHUP (and SIGCONT, for one stopped). Nothing is killed: what
+ignores the hang-up (a job run with `nohup`) runs on, as does what left the session (`setsid`, a daemon, tmux's
+server). A task closed leaves it running. When the shell exits by itself with status 0, the Terminal closes, as a
+terminal window does on a clean exit, where Galaxia lets an app close its instance (`instances.close`, protocol 1.3);
+when it fails (another status, or a signal), and on a Galaxia without that, the panel shows how it ended, with **Start
+again**.
 
 ## Develop
 

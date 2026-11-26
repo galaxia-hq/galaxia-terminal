@@ -3,7 +3,8 @@ its own, started by the dashboard as it opens an instance as the page opens one 
 folder; what it prints streamed to its panel over the app's own origin (frames, as galaxia.stream reads them); keys typed
 and echoed; its size; its environment the dashboard's, less what ties it to Galaxia or to the agent session the
 dashboard runs in; ended, with what it runs, when its instance closes, and when the app's process ends with the
-dashboard; its own exit told (its instance closed, where this Galaxia serves instances.close)."""
+dashboard; its own exit told -- a clean one closes its instance, where this Galaxia serves instances.close; a failed
+one leaves it open, its panel told."""
 
 import http.client
 import json
@@ -144,17 +145,25 @@ class DashboardTest(HomeBase):
         self.assertTrue(gone(app), "the app's process outlived the dashboard")
         self.assertTrue(gone(pid), "the shell outlived the app")
 
-    def test_its_own_exit_is_told(self):
+    def listed(self):
+        return [i.id for i in self.d.instances("g", "terminal")]
+
+    def test_a_failed_exit_is_told_its_instance_kept(self):
         out = self.stream()
         self.type(b"exit 3\r")
         self.assertEqual(out.exited()["exited"], 3)
-        listed = lambda: [i.id for i in self.d.instances("g", "terminal")]  # noqa: E731
+        again = self.stream(f"since=0&shell={out.first()['shell']}")                # a panel that comes back
+        self.assertEqual(again.exited()["exited"], 3)
+        self.assertIn(self.inst.id, self.listed())                                  # open still, saying so
+
+    def test_a_clean_exit_closes_its_instance(self):
+        out = self.stream()
+        self.type(b"exit 0\r")
+        self.assertEqual(out.exited()["exited"], 0)
         if backend.CLOSE in definition.CALLS:                                       # 1.3: its instance closed
-            self.assertTrue(until(lambda: self.inst.id not in listed()), "its instance is still open")
+            self.assertTrue(until(lambda: self.inst.id not in self.listed()), "its instance is still open")
         else:                                                                       # 1.2: open, its panel says so
-            self.assertIn(self.inst.id, listed())
-            again = self.stream(f"since=0&shell={out.first()['shell']}")
-            self.assertEqual(again.exited()["exited"], 3)
+            self.assertIn(self.inst.id, self.listed())
 
 
 if __name__ == "__main__":
