@@ -287,11 +287,36 @@ setInterval(seen, 1000);
 term.attachCustomKeyEventHandler((ev) => !(ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key === "Tab"));
 
 /** The keys to the terminal: the page asked to focus the panel's frame first, which Firefox won't let the frame's own
- * script do. */
+ * script do. WebKit (Safari) lets the script of a frame from another origin than the page's focus nothing of its own
+ * until the user has used the frame: there the frame gets the keys but its terminal doesn't, and they come to its body
+ * -- `bodyKey` gives them to the terminal. */
 function focus() {
   term.focus();
   if (galaxia.has("ui.requestFocus")) galaxia.ui.requestFocus().then(() => term.focus(), () => {});
 }
+
+/** A key that comes to the panel while nothing in it is focused (its frame has the keys, its terminal not: above) is the
+ * terminal's. The key is the user using the frame, so the terminal can be focused now; then a copy of the key is given
+ * to it, as it would have been had it had the focus (the key itself was aimed at the body). What the terminal takes
+ * stops there; what it leaves alone (the page's keys) goes on as it came, for the panel kit to pass on. */
+function bodyKey(ev) {
+  const area = term.textarea;
+  if (!ev.isTrusted || ev.defaultPrevented || !area || document.activeElement !== document.body) return;
+  term.focus();
+  if (document.activeElement !== area) return;
+  const copy = new KeyboardEvent("keydown", {
+    key: ev.key, code: ev.code, location: ev.location, repeat: ev.repeat, isComposing: ev.isComposing,
+    ctrlKey: ev.ctrlKey, shiftKey: ev.shiftKey, altKey: ev.altKey, metaKey: ev.metaKey, cancelable: true,
+  });
+  for (const legacy of ["keyCode", "which", "charCode"])   // (xterm reads them; a new event's are 0)
+    Object.defineProperty(copy, legacy, { value: ev[legacy] });
+  area.dispatchEvent(copy);   // (not bubbling: the kit hears only the key itself)
+  if (copy.defaultPrevented) {
+    ev.preventDefault();      // (its keypress too: the terminal has it already)
+    ev.stopImmediatePropagation();
+  }
+}
+window.addEventListener("keydown", bodyKey, true);
 
 /** A link in the terminal clicked: a link to something in an app (ag://) opened there; a web page, as the page opened
  * one from a terminal of its own -- in a window of the browser's, once asked. */

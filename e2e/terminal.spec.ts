@@ -1,8 +1,8 @@
 // The Terminal app's panel (panel/terminal.js): opened from a new tab's page, in its directory -- the user's own shell,
 // the keys its own at once, `echo hi` typed and its answer drawn; its panel closed and opened again, or the page
 // reloaded, drawing what the shell printed; out of sight a while, then shown, drawing what came meanwhile; its colours
-// the theme's, light and dark; the page's own keys passed back to it and the shell's kept; and the shell's end shown,
-// with Start again.
+// the theme's, light and dark; the page's own keys passed back to it and the shell's kept, and keys that come to its
+// frame with nothing in it focused (as WebKit opens it) the terminal's; and the shell's end shown, with Start again.
 import { appOrigin, closePanel, expect, test } from "./galaxia/test";
 import { GATHERER } from "./galaxia/home";
 import { clickIn, folder, frameOf, openTerminal, pane, panel, screen, settled, shows } from "./terminal-home";
@@ -116,6 +116,26 @@ test("the page's own keys go to the page; Esc and ⌃C stay the shell's", async 
   await page.keyboard.press("Control+Tab"); // the next screen tab, in the desktop app: the page's
   await page.keyboard.press("Meta+k"); // a ⌘ key the terminal leaves alone
   await expect.poll(heard).toEqual(["Ctrl+Tab", "Meta+k"]);
+});
+
+test("keys that come to its frame while nothing in it is focused, as WebKit leaves it opened, are the terminal's", async ({
+  page,
+}) => {
+  // (WebKit won't let the panel focus its terminal until the user has used its frame; the page focuses the frame)
+  const { frame } = await openTerminal(page, folder());
+  await settled(frame);
+  await clickIn(page);
+  await page.keyboard.type("echo body-1x");
+  const unfocused = async () => {
+    await frame.evaluate(() => (document.activeElement as HTMLElement).blur());
+    expect(await frame.evaluate(() => document.hasFocus() && document.activeElement === document.body)).toBe(true);
+  };
+  await unfocused();
+  await page.keyboard.press("Backspace"); // a key with no text: the terminal's from its keydown alone
+  await unfocused();
+  await page.keyboard.type("6"); // one with text: typed once
+  await page.keyboard.press("Enter");
+  await shows(frame, "body-16");
 });
 
 test("the shell's end is shown, and Start again starts it anew", async ({ page }) => {
