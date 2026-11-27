@@ -18,11 +18,13 @@ export const newTab = (page: Page) => page.locator(".work > .lay-empty.nt:not([h
 /** A folder of the test's own, its real path (macOS's /var is /private/var: the shell's pwd says the real one). */
 export const folder = (): string => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "galaxia-terminal-")));
 
-/** The page's opens of an app (POST /api/apps/open) given `dir` as the folder; each body as the page asked it, kept. */
+/** The page's opens of the Terminal (POST /api/apps/open) given `dir` as the folder; each body as the page asked it,
+ * kept. Another app's left as it is: Galaxia's own the page opens as it starts (the Monitor's, its overlay slot's). */
 export async function openIn(page: Page, dir: string): Promise<Record<string, unknown>[]> {
   const asked: Record<string, unknown>[] = [];
   await page.route("**/api/apps/open", async (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
+    if (body.app !== "terminal") return route.continue();
     asked.push(body);
     await route.continue({ postData: JSON.stringify({ ...body, folder: dir }) });
   });
