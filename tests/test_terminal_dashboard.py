@@ -117,9 +117,11 @@ class DashboardTest(HomeBase):
         self.assertNotIn("ANTHROPIC_BASE_URL", env)
         library = os.path.realpath(backend.LIBRARY)
         self.assertNotIn(library, [os.path.realpath(p) for p in env.get("PYTHONPATH", "").split(os.pathsep) if p])
-        # what it sets: a terminal's own; and AG_HOME, `ag` in it: the dashboard's home
-        self.assertEqual((env["TERM"], env["COLORTERM"], env["SHELL"], os.path.realpath(env["PWD"]), env["AG_HOME"]),
-                         ("xterm-256color", "truecolor", "/bin/sh", self.work, self.home))
+        # what it sets: a terminal's own; and the platform's homes, `galaxia` and `ag` in it on them: Galaxia's, and
+        # ag's in it (GALAXIA_HOME, AG_HOME)
+        self.assertEqual((env["TERM"], env["COLORTERM"], env["SHELL"], os.path.realpath(env["PWD"])),
+                         ("xterm-256color", "truecolor", "/bin/sh", self.work))
+        self.assertEqual((env["GALAXIA_HOME"], env["AG_HOME"]), (self.home, self.ag_home))
         # and the rest is what the dashboard runs in, the user's own as they were -- what else is there is the
         # machine's: what a login shell's startup files add or change (/etc/profile orders PATH; Ubuntu's adds
         # XDG_DATA_DIRS), and what the dashboard keeps from its apps (a harness session's own variables)
