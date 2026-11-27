@@ -6,13 +6,25 @@
 import { appOrigin, closePanel, expect, test } from "./galaxia/test";
 import { GATHERER } from "./galaxia/home";
 import { pickTheme } from "./galaxia/app-panels";
-import { clickIn, folder, frameOf, isOpen, openTerminal, pane, panel, screen, settled, shows } from "./terminal-home";
+import {
+  clickIn,
+  folder,
+  frameOf,
+  isOpen,
+  listed,
+  openTerminal,
+  pane,
+  panel,
+  screen,
+  settled,
+  shows,
+} from "./terminal-home";
 
 test("a Terminal opened from the new-tab page: the user's shell in its directory, typed into at once", async ({ page }) => {
   const dir = folder();
-  const { frame, asked, where } = await openTerminal(page, dir);
-  expect(asked.map((b) => [b.app, b.gatherer])).toEqual([["terminal", GATHERER]]);
-  expect(String(asked[0].folder).endsWith(where.replace(/^…/, ""))).toBe(true); // the tab's own (its tail shown)
+  const { frame, instance, where } = await openTerminal(page, dir);
+  expect(dir.endsWith(where.replace(/^…/, ""))).toBe(true); // the tab's own directory (its tail shown)
+  expect(await listed(page, instance)).toMatchObject({ app: "terminal", folder: dir }); // opened there, in its group
   await expect(panel(page).locator("#path")).toHaveText(dir);
   await settled(frame);
   await page.keyboard.type("echo hi"); // no click: the panel took the keys as it opened (Firefox's, as the page gave them)

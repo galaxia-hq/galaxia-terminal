@@ -1,51 +1,56 @@
 // What the Terminal app's browser tests share: a Terminal opened from the new-tab page (its "Or open" row: the app's
-// button, its own mark -- not the page's own Terminal button beside it, while the page still has one), in a folder the
-// test makes -- the test home's actors work in a folder that is not there, which the new-tab page would open it in, so
-// the page's open is given the test's folder, and what it asked kept --; its pane and panel; what its terminal shows
-// (xterm's buffer, read in the panel: the panel keeps its terminal at window.terminal); and keys typed once the shell
-// has settled (its prompt drawn, nothing more coming).
+// button, its own mark) -- the Launcher's, in its frame (Galaxia's own app of the new_tab slot), or, a Galaxia from before
+// it, the page's own -- in a folder the test makes, given as its directory there (its Directory box: the test home's
+// actors work in a folder that is not there, which it would open the Terminal in); its pane and panel; what its terminal
+// shows (xterm's buffer, read in the panel: the panel keeps its terminal at window.terminal); and keys typed once the
+// shell has settled (its prompt drawn, nothing more coming).
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { Frame, Locator, Page } from "@playwright/test";
+import type { Frame, FrameLocator, Locator, Page } from "@playwright/test";
 import { appFrame, expect } from "./galaxia/test";
 import { CLAUDE, GATHERER, open } from "./galaxia/home";
 
 export const pane = (page: Page) => page.locator("#top-row > .app-pane[data-app=terminal]");
 export const panel = (page: Page) => pane(page).frameLocator("iframe");
-export const newTab = (page: Page) => page.locator(".work > .lay-empty.nt:not([hidden])");
+/** The new tab's page in sight: the Launcher's frame, or the page's own (a Galaxia from before the Launcher). */
+export async function newTab(page: Page): Promise<FrameLocator | Locator> {
+  const launcher = page.locator(".work > .lay-empty.slotted:not([hidden]) > .app-pane[data-app=launcher]:not([hidden])");
+  const own = page.locator(".work > .lay-empty.nt:not([hidden])");
+  await expect(launcher.or(own)).toHaveCount(1);
+  return (await launcher.count()) ? launcher.frameLocator("iframe") : own;
+}
 
 /** A folder of the test's own, its real path (macOS's /var is /private/var: the shell's pwd says the real one). */
 export const folder = (): string => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "galaxia-terminal-")));
 
-/** The page's opens of the Terminal (POST /api/apps/open) given `dir` as the folder; each body as the page asked it,
- * kept. Another app's left as it is: Galaxia's own the page opens as it starts (the Monitor's, its overlay slot's). */
-export async function openIn(page: Page, dir: string): Promise<Record<string, unknown>[]> {
-  const asked: Record<string, unknown>[] = [];
-  await page.route("**/api/apps/open", async (route) => {
-    const body = route.request().postDataJSON() as Record<string, unknown>;
-    if (body.app !== "terminal") return route.continue();
-    asked.push(body);
-    await route.continue({ postData: JSON.stringify({ ...body, folder: dir }) });
-  });
-  return asked;
-}
-
-/** A Terminal opened from a new tab's page, in `dir`: its panel ready (its first frame drawn) -> its frame and its
- * instance's id, what the page asked to open, and the directory the new tab's page showed. */
+/** A Terminal opened from a new tab's page, in `dir` (its directory typed in the page's Directory box): its panel ready
+ * (its first frame drawn) -> its frame and its instance's id, and the directory the new tab's page showed. */
 export async function openTerminal(page: Page, dir: string) {
-  const asked = await openIn(page, dir);
   await open(page);
   await page.locator("#agents .agent", { hasText: CLAUDE }).click();
   await page.locator(".lay-tab-add").click();
-  const where = (await newTab(page).locator('.nt-chip[data-pop="nt:dir"] .val').textContent()) || "";
-  const button = newTab(page).locator(".nt-app", { has: page.locator("img.app-mark"), hasText: "Terminal" });
+  const tab = await newTab(page);
+  await tab.locator('.nt-chip[data-pop="nt:dir"]').click();
+  const box = tab.getByRole("textbox", { name: "Working directory" });
+  await box.fill(dir);
+  await box.press("Enter");
+  const where = (await tab.locator('.nt-chip[data-pop="nt:dir"] .val').textContent()) || "";
+  const button = tab.locator(".nt-app", { has: tab.locator("img.app-mark"), hasText: "Terminal" });
   await expect(button).toHaveCount(1);
   await button.click();
   await expect(pane(page)).toHaveCount(1);
   await expect(panel(page).locator("body[data-ready='1']")).toHaveCount(1, { timeout: 15_000 });
   const src = (await pane(page).locator("iframe").getAttribute("src")) || "";
-  return { frame: frameOf(page), instance: new URL(src).searchParams.get("instance") || "", asked, where };
+  return { frame: frameOf(page), instance: new URL(src).searchParams.get("instance") || "", where };
+}
+
+/** The Terminal's instance as the dashboard lists it in the test home's group (null: not open). */
+export async function listed(page: Page, instance: string): Promise<{ id: string; app: string; folder: string } | null> {
+  const got = (await (await page.request.get(`/api/apps?gatherer=${GATHERER}`)).json()) as {
+    instances: { id: string; app: string; folder: string }[];
+  };
+  return got.instances.find((i) => i.id === instance) || null;
 }
 
 /** Whether the Terminal's instance is open: listed by the dashboard. */
