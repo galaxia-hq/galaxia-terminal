@@ -11,6 +11,7 @@ import {
   folder,
   frameOf,
   isOpen,
+  list,
   listed,
   openTerminal,
   pane,
@@ -43,9 +44,10 @@ test("its panel closed and opened again, or the page reloaded, draws what the sh
   await shows(frame, "kept-42");
   await closePanel(page, pane(page));
   await expect(pane(page)).toHaveCount(0);
-  const row = page.locator(`#agents [data-instance="${instance}"]`).first();
+  const rows = await list(page);
+  const row = rows.locator(`#agents [data-instance="${instance}"]`).first();
   if (await row.count()) await row.click();
-  else await page.locator("#agents .agent.task", { hasText: "Terminal" }).first().click();
+  else await rows.locator("#agents .agent.task", { hasText: "Terminal" }).first().click();
   await expect(panel(page).locator("body[data-ready='1']")).toHaveCount(1);
   await shows(frameOf(page), "kept-42");
   await page.reload();

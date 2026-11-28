@@ -21,6 +21,13 @@ export async function newTab(page: Page): Promise<FrameLocator | Locator> {
   return (await launcher.count()) ? launcher.frameLocator("iframe") : own;
 }
 
+/** The list of actors where Galaxia draws it: the Sidebar's frame, in the list's column -- or, a Galaxia from before it,
+ * the page itself. */
+export async function list(page: Page): Promise<Page | FrameLocator> {
+  const sidebar = "#slot-side > .app-pane[data-app=sidebar] > iframe";
+  return (await page.locator(sidebar).count()) ? page.frameLocator(sidebar) : page;
+}
+
 /** A folder of the test's own, its real path (macOS's /var is /private/var: the shell's pwd says the real one). */
 export const folder = (): string => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "galaxia-terminal-")));
 
@@ -28,7 +35,7 @@ export const folder = (): string => fs.realpathSync(fs.mkdtempSync(path.join(os.
  * (its first frame drawn) -> its frame and its instance's id, and the directory the new tab's page showed. */
 export async function openTerminal(page: Page, dir: string) {
   await open(page);
-  await page.locator("#agents .agent", { hasText: CLAUDE }).click();
+  await (await list(page)).locator("#agents .agent", { hasText: CLAUDE }).click();
   await page.locator(".lay-tab-add").click();
   const tab = await newTab(page);
   await tab.locator('.nt-chip[data-pop="nt:dir"]').click();
