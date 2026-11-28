@@ -2,7 +2,7 @@
 
 Your own shell in a folder, beside your actors: your login shell, started where a new actor there would start (the
 new-tab page's directory, or an actor's own when you add it to one), in a panel drawn by
-[xterm.js](https://xtermjs.org) with the dashboard's terminal colours, light or dark. Close its panel and the shell
+[xterm.js](https://xtermjs.org) with the platform's terminal colours, light or dark. Close its panel and the shell
 runs on; open it again and it draws what the shell printed. Close the Terminal and its shell is hung up, with
 everything it runs, as a terminal window's is. It has no tools and tells agents nothing: it is yours.
 
@@ -24,15 +24,15 @@ Galaxia shows what the app may do and asks before it installs it.
 Each instance is one shell. The backend starts it as the instance opens -- your login shell (`$SHELL`, else your
 account's), as a login shell, in the instance's folder, in a pseudo-terminal of its own -- in the environment the app
 was started in, less what ties it to Galaxia or to an agent: Galaxia's own variables for the app's process
-(`GALAXIA_APP`, ...) and the paths it put first for it, an agent's (`AG_ACTOR`, `AG_DASHBOARD`), a harness session's
-(Claude Code's, `CODEX_THREAD_ID`), and the dashboard's own terminal's (`galaxia_terminal/shell.py`; its tests check
-a real dashboard's app process passes a shell nothing of Galaxia's, and nothing of yours is lost). It keeps the last
+(`GALAXIA_APP`, ...) and the paths it put first for it, an agent's (`AG_ACTOR`, `AG_PLATFORM`), a harness session's
+(Claude Code's, `CODEX_THREAD_ID`), and the platform's own terminal's (`galaxia_terminal/shell.py`; its tests check
+a real platform's app process passes a shell nothing of Galaxia's, and nothing of yours is lost). It keeps the last
 512 KB the shell printed, so a panel that comes back draws it.
 
 The panel reads what the shell prints as a stream of frames (`galaxia.stream`), sends what you type or paste as bytes,
 and its size as it changes. Out of sight (a tab not shown) it lets its stream go, and reads on from where it was when
-shown again. Esc, and Ctrl keys a shell uses, are the shell's; the dashboard's own keys (⌃Tab, and ⌘ keys the terminal
-leaves alone) go to the dashboard.
+shown again. Esc, and Ctrl keys a shell uses, are the shell's; the platform's own keys (⌃Tab, and ⌘ keys the terminal
+leaves alone) go to the platform.
 
 When its Terminal is closed, and when the app's process ends, the shell is hung up as a terminal window closed hangs
 up its own: its terminal goes, so the shell reads its end, and every process of its session (its pseudo-terminal's) --
@@ -50,15 +50,15 @@ A venv with Galaxia and this app installed (Python 3.11 or newer), and the panel
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate
-pip install "galaxia[dashboard] @ git+https://github.com/szeighami/Galaxia"   # or: pip install -e "../Galaxia[dashboard]"
+pip install "galaxia[platform] @ git+https://github.com/szeighami/Galaxia"   # or: pip install -e "../Galaxia[platform]"
 pip install -e .
 corepack pnpm install --frozen-lockfile
 corepack pnpm exec playwright install chromium firefox webkit
 ```
 
-Galaxia installed with `-e` from a checkout builds its dashboard's page when the dashboard first starts; build it once
-before the browser tests: `python -m application_layer.server.page_build`. To try the app in a dashboard of your
-own, add the folder holding this one to `AG_APPS_PATH` and restart the dashboard.
+Galaxia installed with `-e` from a checkout builds its platform's page when the platform first starts; build it once
+before the browser tests: `python -m application_layer.server.page_build`. To try the app in a platform of your
+own, add the folder holding this one to `AG_APPS_PATH` and restart the platform.
 
 The panel's terminal is xterm.js and its add-ons (fit, WebGL, web links), at the versions in `package.json` -- xterm.js
 the one Galaxia's own page uses -- bundled into `panel/vendor/` and committed. After changing one, build it again and
@@ -79,7 +79,7 @@ python -m application_layer.testing.lint_panels                                 
 corepack pnpm e2e                                                                 # its browser tests: Chromium, Firefox, WebKit
 ```
 
-`corepack pnpm e2e --project=firefox` runs one engine; `GALAXIA_E2E_PORT` sets the test dashboard's port. The Python
+`corepack pnpm e2e --project=firefox` runs one engine; `GALAXIA_E2E_PORT` sets the test platform's port. The Python
 tests run plain `/bin/sh` shells in homes of their own; the browser tests run your own login shell.
 
 ## CI

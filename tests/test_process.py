@@ -1,7 +1,7 @@
-"""Terminal's backend as its own process, started as the dashboard starts it (its manifest's command, GALAXIA_APP set)
-and served by galaxia_app's FakeDashboard over its stdin and stdout: its shells are ended with it -- its stdin closed (the
-dashboard's stop), or SIGTERM (the dashboard's, after that) -- since each is in a session of its own, which the
-dashboard's signals to the app's process group never reach."""
+"""Terminal's backend as its own process, started as the platform starts it (its manifest's command, GALAXIA_APP set)
+and served by galaxia_app's FakePlatform over its stdin and stdout: its shells are ended with it -- its stdin closed (the
+platform's stop), or SIGTERM (the platform's, after that) -- since each is in a session of its own, which the
+platform's signals to the app's process group never reach."""
 
 import os
 import secrets
@@ -13,7 +13,7 @@ import unittest
 
 from galaxia_app.manifest import load
 from galaxia_app.protocol import Stream
-from galaxia_app.testing import FakeDashboard
+from galaxia_app.testing import FakePlatform
 
 from helpers import FOLDER, Output, TempHome, gone, pid_of, plain_environ
 
@@ -28,7 +28,7 @@ class ProcessTest(TempHome):
         self.log = []
         threading.Thread(target=lambda: self.log.extend(self.proc.stderr), daemon=True).start()
         self.addCleanup(self._stop)
-        self.dash = FakeDashboard("terminal", load(FOLDER), self.dir)
+        self.dash = FakePlatform("terminal", load(FOLDER), self.dir)
         self.dash.connect(self.proc.stdout, self.proc.stdin)
 
     def _stop(self):
@@ -58,14 +58,14 @@ class ProcessTest(TempHome):
 
     def test_its_stdin_closed_ends_it_and_its_shells(self):
         pids = [self.shell_pid(), self.shell_pid()]
-        self.proc.stdin.close()                                   # the dashboard's stop: its connection closed
+        self.proc.stdin.close()                                   # the platform's stop: its connection closed
         self.assertEqual(self.proc.wait(10), 0, b"".join(self.log).decode(errors="replace"))
         for pid in pids:
             self.assertTrue(gone(pid), f"shell {pid} outlived the app")
 
     def test_sigterm_ends_it_and_its_shells(self):
         pid = self.shell_pid()
-        os.killpg(self.proc.pid, signal.SIGTERM)                  # as the dashboard signals a process slow to end
+        os.killpg(self.proc.pid, signal.SIGTERM)                  # as the platform signals a process slow to end
         self.assertEqual(self.proc.wait(10), 128 + signal.SIGTERM)
         self.assertTrue(gone(pid), "the shell outlived the app")
 

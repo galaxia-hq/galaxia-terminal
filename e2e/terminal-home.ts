@@ -52,7 +52,7 @@ export async function openTerminal(page: Page, dir: string) {
   return { frame: frameOf(page), instance: new URL(src).searchParams.get("instance") || "", where };
 }
 
-/** The Terminal's instance as the dashboard lists it in the test home's group (null: not open). */
+/** The Terminal's instance as the platform lists it in the test home's group (null: not open). */
 export async function listed(page: Page, instance: string): Promise<{ id: string; app: string; folder: string } | null> {
   const got = (await (await page.request.get(`/api/apps?gatherer=${GATHERER}`)).json()) as {
     instances: { id: string; app: string; folder: string }[];
@@ -60,7 +60,7 @@ export async function listed(page: Page, instance: string): Promise<{ id: string
   return got.instances.find((i) => i.id === instance) || null;
 }
 
-/** Whether the Terminal's instance is open: listed by the dashboard. */
+/** Whether the Terminal's instance is open: listed by the platform. */
 export async function isOpen(page: Page, instance: string): Promise<boolean> {
   const got = (await (await page.request.get(`/api/apps?gatherer=${GATHERER}`)).json()) as {
     instances: { id: string }[];

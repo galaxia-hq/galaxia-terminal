@@ -1,4 +1,4 @@
-# Terminal: the user's own login shell in a folder, in a panel -- what the dashboard's page once opened itself (its plain
+# Terminal: the user's own login shell in a folder, in a panel -- what the platform's page once opened itself (its plain
 # shells). Each instance is one shell, started as it opens, in the instance's folder: where a new agent would start (the
 # new-tab page's directory), or an actor's own when added to it (on_task "folder": opened at the actor's directory and
 # shown with its task, its agents not attached). Any number of them (instances "many"), each its own. No tools, no

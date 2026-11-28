@@ -1,9 +1,9 @@
-"""Terminal against a real dashboard (application_layer.testing): installed from this folder, its backend a process of
-its own, started by the dashboard as it opens an instance as the page opens one -- a shell started in the instance's
+"""Terminal against a real platform (application_layer.testing): installed from this folder, its backend a process of
+its own, started by the platform as it opens an instance as the page opens one -- a shell started in the instance's
 folder; what it prints streamed to its panel over the app's own origin (frames, as galaxia.stream reads them); keys typed
-and echoed; its size; its environment the dashboard's, less what ties it to Galaxia or to the agent session the
-dashboard runs in; ended, with what it runs, when its instance closes, and when the app's process ends with the
-dashboard; its own exit told -- a clean one closes its instance, where this Galaxia serves instances.close; a failed
+and echoed; its size; its environment the platform's, less what ties it to Galaxia or to the agent session the
+platform runs in; ended, with what it runs, when its instance closes, and when the app's process ends with the
+platform; its own exit told -- a clean one closes its instance, where this Galaxia serves instances.close; a failed
 one leaves it open, its panel told."""
 
 import http.client
@@ -14,13 +14,13 @@ import socket
 import sys
 import unittest.mock
 
-from application_layer.testing import Dashboard, HomeBase, until
+from application_layer.testing import Platform, HomeBase, until
 from galaxia_app import definition, frames
 
 from galaxia_terminal import backend, shell
 from helpers import FOLDER, Output, gone, pid_of, started
 
-#: Variables of the user's own, the dashboard started with them: a shell has them as they were.
+#: Variables of the user's own, the platform started with them: a shell has them as they were.
 MINE = {"TERMINAL_TEST_KEPT": "a value = kept, 'as' it \"is\"", "TERMINAL_TEST_EMPTY": ""}
 
 
@@ -50,26 +50,26 @@ class Streamed:
         self.conn.close()
 
 
-class DashboardTest(HomeBase):
+class PlatformTest(HomeBase):
     def setUp(self):
         super().setUp()
         self.work = os.path.realpath(os.path.join(self.tmp.name, "work"))
         os.makedirs(self.work)
         home = os.path.join(self.tmp.name, "user")
         os.makedirs(home)
-        agent = {"AG_ACTOR": "c1", "AG_DASHBOARD": "http://127.0.0.1:1", "CLAUDECODE": "1",
+        agent = {"AG_ACTOR": "c1", "AG_PLATFORM": "http://127.0.0.1:1", "CLAUDECODE": "1",
                  "CLAUDE_CODE_SESSION_ID": "s-1", "CODEX_THREAD_ID": "t-1", "TERM_PROGRAM": "tmux", "TMUX": "x",
                  "ANTHROPIC_BASE_URL": "http://127.0.0.1:1/h/g/"}          # (its model through ag's hook server)
         env = unittest.mock.patch.dict(os.environ, {"SHELL": "/bin/sh", "HOME": home, "ENV": "", **agent, **MINE})
-        env.start()                                     # what the dashboard, and so the app's process, is started with
+        env.start()                                     # what the platform, and so the app's process, is started with
         self.addCleanup(env.stop)
-        self.d = Dashboard(apps=[FOLDER]).within(self)
+        self.d = Platform(apps=[FOLDER]).within(self)
         self.inst = self.d.open("terminal", "g", self.work)
         self.reading, self.outs = [], []               # the streams open, and what each said
 
     def tearDown(self):
-        # its streams ended before the dashboard stops (HomeBase's): the instance closed, so its shell ends and they
-        # say so -- a stream the dashboard is still relaying as it stops is cut off, which uvicorn logs
+        # its streams ended before the platform stops (HomeBase's): the instance closed, so its shell ends and they
+        # say so -- a stream the platform is still relaying as it stops is cut off, which uvicorn logs
         if not self.d.closed and self.inst.id in [i.id for i in self.d.instances("g", "terminal")]:
             self.d.post("/api/apps/close", {"gatherer": "g", "instance": self.inst.id})
         for out in self.outs:
@@ -105,12 +105,12 @@ class DashboardTest(HomeBase):
         self.type(b"echo s-$(stty size)-s\r")
         out.until(b"s-30 90-s")
 
-    def test_its_environment_is_the_dashboards_less_galaxia_and_agents(self):
+    def test_its_environment_is_the_platforms_less_galaxia_and_agents(self):
         out = self.stream()
         self.type(f"'{sys.executable}' -c 'import json, os; print(\"ENV:\" + json.dumps(dict(os.environ)))'\r".encode())
         got = re.search(rb"\nENV:(\{.*\})\r\n", out.until(re.compile(rb"\nENV:\{.*\}\r\n")))
         env = json.loads(got.group(1))
-        # what the app takes out of what the dashboard runs in: shell.DROPPED -- the agent session the dashboard was
+        # what the app takes out of what the platform runs in: shell.DROPPED -- the agent session the platform was
         # started in (above, among it), what Galaxia set for the app's process (GALAXIA_APP, ...) --, an
         # ANTHROPIC_BASE_URL pointed at ag's hook server, and Galaxia's library, which it put first on PYTHONPATH
         self.assertEqual(sorted(set(env) & shell.DROPPED), [])
@@ -122,9 +122,9 @@ class DashboardTest(HomeBase):
         self.assertEqual((env["TERM"], env["COLORTERM"], env["SHELL"], os.path.realpath(env["PWD"])),
                          ("xterm-256color", "truecolor", "/bin/sh", self.work))
         self.assertEqual((env["GALAXIA_HOME"], env["AG_HOME"]), (self.home, self.ag_home))
-        # and the rest is what the dashboard runs in, the user's own as they were -- what else is there is the
+        # and the rest is what the platform runs in, the user's own as they were -- what else is there is the
         # machine's: what a login shell's startup files add or change (/etc/profile orders PATH; Ubuntu's adds
-        # XDG_DATA_DIRS), and what the dashboard keeps from its apps (a harness session's own variables)
+        # XDG_DATA_DIRS), and what the platform keeps from its apps (a harness session's own variables)
         self.assertEqual(({k: env.get(k) for k in MINE}, env["HOME"]), (MINE, os.environ["HOME"]))
 
     def test_closing_its_instance_ends_its_shell_and_what_it_runs(self):
@@ -143,8 +143,8 @@ class DashboardTest(HomeBase):
         for s in self.reading:                                                      # (its panel gone first)
             s.close()
         self.reading = []
-        self.d.close()                                                              # the dashboard stopped: its apps
-        self.assertTrue(gone(app), "the app's process outlived the dashboard")
+        self.d.close()                                                              # the platform stopped: its apps
+        self.assertTrue(gone(app), "the app's process outlived the platform")
         self.assertTrue(gone(pid), "the shell outlived the app")
 
     def listed(self):

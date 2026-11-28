@@ -2,7 +2,7 @@
 a login shell; what it prints streamed and kept, so a panel that comes back draws it again; keys typed and echoed; its
 size; its environment cleaned of Galaxia's and an agent's; it hung up, with everything it runs, as a terminal window
 closed hangs up its own, when its instance closes and when the app ends, not when its task sleeps; its own exit told --
-a clean one closes its instance where the dashboard serves instances.close, a failed one leaves it open, its panels
+a clean one closes its instance where the platform serves instances.close, a failed one leaves it open, its panels
 told how it ended -- and started again. And the processes of a session (shell.session), read from Linux's /proc -- a
 made-up one, so on any system -- and from ps."""
 
@@ -171,7 +171,7 @@ class TerminalTest(TempHome):
         for what, job in stays.items():
             self.assertFalse(gone(job, timeout=0.5), f"{what} was ended")
         self.assertEqual(out.exited()["exited"] is not None, True)
-        self.assertNotIn("instances.close", [c for c, _ in self.fake.calls])   # closed by the dashboard: not again
+        self.assertNotIn("instances.close", [c for c, _ in self.fake.calls])   # closed by the platform: not again
 
     def test_a_shell_deaf_to_the_hang_up_ends_as_its_terminal_goes(self):
         inst = self.fake.open(folder=self.work)
@@ -224,20 +224,20 @@ class TerminalTest(TempHome):
             out = self.ended(self.fake, inst, typed)
             self.assertEqual(out.exited()["exited"], code)
             self.assertNotIn(backend.CLOSE, [c for c, _ in self.fake.calls])
-            self.assertIn(inst.id, self.fake.dashboard.instances)    # open still, its panel saying how it ended
+            self.assertIn(inst.id, self.fake.platform.instances)    # open still, its panel saying how it ended
             again = self.out(inst, since=0, shell=out.first()["shell"])   # a panel that comes back: the same
             self.assertEqual(again.exited()["exited"], code)
             self.assertEqual(self.fake.json(inst, "POST", "in", b"ls\r")[1], {"exited": code})
 
-    def test_any_exit_leaves_its_instance_open_where_the_dashboard_cant_close_it(self):
+    def test_any_exit_leaves_its_instance_open_where_the_platform_cant_close_it(self):
         fake = self.make(calls=[c for c in hello()["calls"] if c != backend.CLOSE])
         inst = fake.open(folder=self.work)
         self.assertEqual(self.ended(fake, inst, b"exit 0\r").exited()["exited"], 0)
         self.assertNotIn(backend.CLOSE, [c for c, _ in fake.calls])
-        self.assertIn(inst.id, fake.dashboard.instances)
+        self.assertIn(inst.id, fake.platform.instances)
 
     @unittest.skipUnless(backend.CLOSE in definition.CALLS, "this Galaxia's protocol has no instances.close (1.3)")
-    def test_a_clean_exit_closes_its_instance_where_the_dashboard_can(self):
+    def test_a_clean_exit_closes_its_instance_where_the_platform_can(self):
         inst = self.fake.open(folder=self.work)
         self.assertEqual(self.ended(self.fake, inst, b"exit 0\r").exited()["exited"], 0)
         self.assertEqual([a["instance"] for c, a in self.fake.calls if c == backend.CLOSE], [inst.id])
@@ -272,7 +272,7 @@ class TerminalTest(TempHome):
         self.assertEqual(inst.title, "~")
         with unittest.mock.patch.dict(os.environ, {"HOME": self.home_dir}):
             os.makedirs(os.path.join(self.home_dir, "proj"))
-            # (a defence: the new-tab page names its directory as it shows it, ~/proj, which a dashboard older than
+            # (a defence: the new-tab page names its directory as it shows it, ~/proj, which a platform older than
             # Galaxia f213e639 took as a path from its own folder)
             inst = self.fake.open(folder=os.path.join(self.work, "~", "proj"))
             out = self.out(inst)

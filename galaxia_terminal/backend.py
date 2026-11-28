@@ -19,8 +19,8 @@ opens one -- in a pseudo-terminal of its own. Its panel reads what it prints, ty
 The shell is hung up, as a terminal window closed hangs up its own -- it and every process of its session (shell.py's
 Shell): what is deaf to the hang-up runs on -- when its instance closes, and when the app's process ends (after
 `galaxia.run()`, or on SIGTERM). When it exits by itself, cleanly (status 0), the app closes its instance
-(`instances.close`, protocol 1.3) where the dashboard offers it, as a terminal window closes on a clean exit; else (a
-failure: another status, or a signal), and on a dashboard without it, the instance stays, its panel showing how the
+(`instances.close`, protocol 1.3) where the platform offers it, as a terminal window closes on a clean exit; else (a
+failure: another status, or a signal), and on a platform without it, the instance stays, its panel showing how the
 shell ended, with Start again. A task closed (the instance put to sleep) leaves it running: it comes back as it was."""
 
 import os
@@ -38,7 +38,7 @@ from . import shell as shells
 APP_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #: The folder the galaxia_app it runs on is in: what Galaxia puts first on PYTHONPATH for an app on its own Python.
 LIBRARY = os.path.dirname(os.path.dirname(os.path.abspath(galaxia_app.__file__)))
-#: The call that closes an instance (protocol 1.3), used only where the dashboard says it serves it.
+#: The call that closes an instance (protocol 1.3), used only where the platform says it serves it.
 CLOSE = "instances.close"
 WAIT = 25.0                       # seconds a stream waits for output before it looks again whether it is still read
 SIZE = (120, 32)                  # a shell's size until its panel says (the page's own default)
@@ -110,8 +110,8 @@ class Terminal:
         no such folder."""
         folder = os.path.abspath(os.path.expanduser(here.instance.folder or "~"))
         if not os.path.isdir(folder):
-            # A defence, for a dashboard older than Galaxia f213e639: the new-tab page names its directory as it shows
-            # it, ~/..., which such a dashboard took as a path from its own folder, <its folder>/~/... -- that folder of
+            # A defence, for a platform older than Galaxia f213e639: the new-tab page names its directory as it shows
+            # it, ~/..., which such a platform took as a path from its own folder, <its folder>/~/... -- that folder of
             # the home is meant. Galaxia now expands ~ itself, so a folder never comes so.
             parts = folder.split(os.sep)
             if "~" in parts:
@@ -168,7 +168,7 @@ class Terminal:
 
     def _ended(self, here: Any, s: shells.Shell) -> None:
         """The instance's shell ended (shell.py's on_end): by itself and cleanly (status 0), its instance closed where
-        the dashboard serves instances.close; else (a failure, ended here, or no instances.close) nothing more -- its
+        the platform serves instances.close; else (a failure, ended here, or no instances.close) nothing more -- its
         panels' streams say how it ended, and Start again starts another."""
         if s.ended_by_us or self.ending or s.exited != 0:
             return
@@ -181,7 +181,7 @@ class Terminal:
         try:
             close()
         except GalaxiaError:
-            pass                                 # refused, or the dashboard gone: its panel shows it exited
+            pass                                 # refused, or the platform gone: its panel shows it exited
 
 
 def setup(galaxia: Any, environ: Optional[Dict[str, str]] = None) -> Terminal:
@@ -245,11 +245,11 @@ def main() -> None:
     galaxia = connect()
     terminal = setup(galaxia)
 
-    def stopped(signum, frame):                  # SIGTERM (the dashboard's, after its stdin was closed): run's end
+    def stopped(signum, frame):                  # SIGTERM (the platform's, after its stdin was closed): run's end
         raise SystemExit(128 + signum)
     signal.signal(signal.SIGTERM, stopped)
     try:
-        galaxia.run()                            # served until the dashboard closes the connection
+        galaxia.run()                            # served until the platform closes the connection
     finally:
         terminal.end_all()
 

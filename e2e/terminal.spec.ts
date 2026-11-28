@@ -168,7 +168,7 @@ test("a failed exit is shown, the Terminal kept, and Start again starts the shel
 });
 
 test("a clean exit closes the Terminal", async ({ page }) => {
-  // (as a terminal window closes on one; where the dashboard lets an app close its instance, protocol 1.3: this does)
+  // (as a terminal window closes on one; where the platform lets an app close its instance, protocol 1.3: this does)
   const { frame, instance } = await openTerminal(page, folder());
   await settled(frame);
   await page.keyboard.type("exit 0");

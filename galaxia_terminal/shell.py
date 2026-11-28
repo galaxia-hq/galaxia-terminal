@@ -41,19 +41,19 @@ HANG_UP_WAIT = 2.0                      # seconds a shell hung up is waited for 
 PROC = "/proc"                          # Linux's processes, a folder each (elsewhere, macOS's: `ps`)
 
 #: What Galaxia sets for an app's process (application_layer/server/apps/process.py's `environment`, galaxia_app's
-#: NAME_ENV and CLOCK_ENV): the app's name, which marks a process the dashboard started as an app; a test dashboard's
+#: NAME_ENV and CLOCK_ENV): the app's name, which marks a process the platform started as an app; a test platform's
 #: clock; and Python's unbuffered output, the app's stdout being the protocol's. None of it the user's.
 GALAXIA = ("GALAXIA_APP", "GALAXIA_CLOCK_BEHIND", "PYTHONUNBUFFERED")
-#: Who an agent's commands run as, and which dashboard delivers their messages (Galaxia's agent_layer/api/environment.py:
-#: ACTOR_VAR, DASHBOARD_VAR): an agent's, never a terminal of the user's.
-AGENT = ("AG_ACTOR", "AG_DASHBOARD")
+#: Who an agent's commands run as, and which platform delivers their messages (Galaxia's agent_layer/api/environment.py:
+#: ACTOR_VAR, PLATFORM_VAR): an agent's, never a terminal of the user's.
+AGENT = ("AG_ACTOR", "AG_PLATFORM")
 #: The variables a harness's session sets for what runs in it (harness_kit's `session_env`: Claude Code's), and the one
-#: `ag actors` also reads an agent by (CODEX_THREAD_ID: codex's thread): a dashboard started in an agent's session
+#: `ag actors` also reads an agent by (CODEX_THREAD_ID: codex's thread): a platform started in an agent's session
 #: passes them on, and in the user's shell `ag` would take itself to run as that agent.
 HARNESS = ("CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID",
            "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ATTENDED",
            "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_EXECPATH", "CODEX_THREAD_ID")
-#: The terminal the dashboard itself was started in (home_kit's ptys.OUTER_TERMINAL), and the folder its shell was in
+#: The terminal the platform itself was started in (home_kit's ptys.OUTER_TERMINAL), and the folder its shell was in
 #: before: not this terminal's.
 OUTER_TERMINAL = ("TMUX", "TMUX_PANE", "STY", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "WINDOWID",
                   "VTE_VERSION", "KITTY_WINDOW_ID", "WEZTERM_PANE", "ITERM_SESSION_ID", "OLDPWD")

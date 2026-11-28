@@ -1,5 +1,5 @@
 /* The Terminal panel: a bar naming the shell's folder, and the terminal under it -- drawn by xterm.js on the page's
-   terminal colours (the theme's surface under it, its ink), light or dark as the dashboard is (kit.css's theme, set on
+   terminal colours (the theme's surface under it, its ink), light or dark as the platform is (kit.css's theme, set on
    :root by the panel kit: data-ag-theme). The bar keeps the page's × clear at its right end (--ag-corner). */
 :root {
   --term-bg: var(--surface);

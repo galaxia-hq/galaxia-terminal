@@ -1,5 +1,5 @@
 // The Terminal panel: the instance's shell, drawn by xterm.js (vendor/xterm.js, src/build.mjs's bundle) as the
-// dashboard's page drew its own terminals -- its font, its colours on the theme's (following light and dark), fitted to
+// platform's page drew its own terminals -- its font, its colours on the theme's (following light and dark), fitted to
 // the panel's frame, links it prints opened as the page opened a terminal's. Its backend's routes (galaxia_terminal/
 // backend.py): what the shell prints read as a stream of frames from the byte drawn last (`out`: all that is kept at
 // first, so a panel that comes back draws the screen), each {at, reset} and its bytes, its end {exited}; what is typed
@@ -85,7 +85,7 @@ const st = {
 };
 
 /** What the shell prints, from the byte drawn last, until it ends or the stream is let go of; one that ends unasked (the
- * backend started again, the dashboard gone) opened again after a while. */
+ * backend started again, the platform gone) opened again after a while. */
 async function follow() {
   if (st.stream || st.hidden || st.exited !== null) return;
   clearTimeout(st.retry);
@@ -111,7 +111,7 @@ async function follow() {
       }
     }
   } catch (e) {
-    // refused (its folder gone: the backend's Invalid): said, not asked again; else (the backend or the dashboard
+    // refused (its folder gone: the backend's Invalid): said, not asked again; else (the backend or the platform
     // starting again) said only of a shell never drawn, and asked again
     refused = first && e && e.kind === "invalid";
     if (first && (refused || !st.shell)) failed(e);
@@ -142,7 +142,7 @@ function began(head) {
 }
 
 /** The shell ended: how, said -- its status, or the signal that ended it (a negative code) -- with Start again. (Where
- * it exited cleanly the app closes the Terminal, on a dashboard that lets it: this is seen a moment at most.) */
+ * it exited cleanly the app closes the Terminal, on a platform that lets it: this is seen a moment at most.) */
 function exited(code) {
   st.exited = typeof code === "number" ? code : -1;
   st.running = false;

@@ -1,8 +1,8 @@
 """What a shell runs in (shell.py's `environment`): the app process's environment, less what ties it to Galaxia or to an
 agent, and a terminal's own. The app may import only galaxia_app, so it names those itself (shell.DROPPED); these say
 what each list holds and how the paths Galaxia puts first for the app are taken out, on made-up environments. That a
-real dashboard's app process gives a shell nothing of Galaxia's, and loses nothing of the user's, is
-test_terminal_dashboard.py's `test_its_environment_is_the_dashboards_less_galaxia_and_agents`."""
+real platform's app process gives a shell nothing of Galaxia's, and loses nothing of the user's, is
+test_terminal_platform.py's `test_its_environment_is_the_platforms_less_galaxia_and_agents`."""
 
 import os
 import unittest
@@ -18,10 +18,10 @@ class ListsTest(unittest.TestCase):
         self.assertLessEqual({NAME_ENV, CLOCK_ENV, "PYTHONUNBUFFERED"}, shell.DROPPED)
 
     def test_an_agents_and_a_harness_sessions_are_left_out(self):
-        self.assertLessEqual({"AG_ACTOR", "AG_DASHBOARD", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"},
+        self.assertLessEqual({"AG_ACTOR", "AG_PLATFORM", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"},
                              shell.DROPPED)
 
-    def test_the_dashboards_own_terminal_is_left_out(self):
+    def test_the_platforms_own_terminal_is_left_out(self):
         self.assertLessEqual({"TMUX", "TERM_PROGRAM", "TERM_SESSION_ID", "ITERM_SESSION_ID", "OLDPWD"}, shell.DROPPED)
 
     def test_the_backend_knows_galaxias_library_and_its_own_folder(self):
