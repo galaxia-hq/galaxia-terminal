@@ -44,9 +44,9 @@ PROC = "/proc"                          # Linux's processes, a folder each (else
 #: NAME_ENV and CLOCK_ENV): the app's name, which marks a process the platform started as an app; a test platform's
 #: clock; and Python's unbuffered output, the app's stdout being the protocol's. None of it the user's.
 GALAXIA = ("GALAXIA_APP", "GALAXIA_CLOCK_BEHIND", "PYTHONUNBUFFERED")
-#: Who an agent's commands run as, and which platform delivers their messages: an agent's, never a terminal of the
-#: user's -- GALAXIA_AGENT and GALAXIA_PLATFORM since Galaxia's step 21, AG_ACTOR and AG_PLATFORM before it.
-AGENT = ("GALAXIA_AGENT", "GALAXIA_PLATFORM", "AG_ACTOR", "AG_PLATFORM")
+#: Who an agent's commands run as, and which platform delivers their messages (Galaxia's galaxia/agents/model/agent.py:
+#: ACTOR_VAR, PLATFORM_VAR): an agent's, never a terminal of the user's.
+AGENT = ("GALAXIA_AGENT", "GALAXIA_PLATFORM")
 #: The variables a harness's session sets for what runs in it (harness_kit's `session_env`: Claude Code's), and the one
 #: `galaxia actors` also reads an agent by (CODEX_THREAD_ID: codex's thread): a platform started in an agent's session
 #: passes them on, and in the user's shell `galaxia` would take itself to run as that agent.

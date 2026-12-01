@@ -18,8 +18,8 @@ class ListsTest(unittest.TestCase):
         self.assertLessEqual({NAME_ENV, CLOCK_ENV, "PYTHONUNBUFFERED"}, shell.DROPPED)
 
     def test_an_agents_and_a_harness_sessions_are_left_out(self):
-        self.assertLessEqual({"GALAXIA_AGENT", "GALAXIA_PLATFORM", "AG_ACTOR", "AG_PLATFORM", "CLAUDECODE",
-                              "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"},
+        self.assertLessEqual({"GALAXIA_AGENT", "GALAXIA_PLATFORM", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID",
+                              "CODEX_THREAD_ID"},
                              shell.DROPPED)
 
     def test_the_platforms_own_terminal_is_left_out(self):

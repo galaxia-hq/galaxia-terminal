@@ -57,8 +57,7 @@ class PlatformTest(HomeBase):
         os.makedirs(self.work)
         home = os.path.join(self.tmp.name, "user")
         os.makedirs(home)
-        agent = {"AG_ACTOR": "c1", "AG_PLATFORM": "http://127.0.0.1:1", "CLAUDECODE": "1",
-                 "GALAXIA_AGENT": "c1", "GALAXIA_PLATFORM": "http://127.0.0.1:1",
+        agent = {"GALAXIA_AGENT": "c1", "GALAXIA_PLATFORM": "http://127.0.0.1:1", "CLAUDECODE": "1",
                  "CLAUDE_CODE_SESSION_ID": "s-1", "CODEX_THREAD_ID": "t-1", "TERM_PROGRAM": "tmux", "TMUX": "x",
                  "ANTHROPIC_BASE_URL": "http://127.0.0.1:1/h/g/"}          # (its model through ag's hook server)
         env = unittest.mock.patch.dict(os.environ, {"SHELL": "/bin/sh", "HOME": home, "ENV": "", **agent, **MINE})
@@ -118,13 +117,10 @@ class PlatformTest(HomeBase):
         self.assertNotIn("ANTHROPIC_BASE_URL", env)
         library = os.path.realpath(backend.LIBRARY)
         self.assertNotIn(library, [os.path.realpath(p) for p in env.get("PYTHONPATH", "").split(os.pathsep) if p])
-        # what it sets: a terminal's own; and the platform's homes, `galaxia` and `ag` in it on them: Galaxia's, and
-        # ag's in it (GALAXIA_HOME, AG_HOME)
+        # what it sets: a terminal's own; and the platform's home, `galaxia` on it (GALAXIA_HOME)
         self.assertEqual((env["TERM"], env["COLORTERM"], env["SHELL"], os.path.realpath(env["PWD"])),
                          ("xterm-256color", "truecolor", "/bin/sh", self.work))
         self.assertEqual(env["GALAXIA_HOME"], self.home)
-        if self.ag_home != self.home:                                      # ag's in it, before Galaxia's step 21
-            self.assertEqual(env["AG_HOME"], self.ag_home)
         # and the rest is what the platform runs in, the user's own as they were -- what else is there is the
         # machine's: what a login shell's startup files add or change (/etc/profile orders PATH; Ubuntu's adds
         # XDG_DATA_DIRS), and what the platform keeps from its apps (a harness session's own variables)
