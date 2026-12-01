@@ -14,7 +14,7 @@ Python package `galaxia_terminal` (`python -m galaxia_terminal.backend`), its pa
 From Galaxia's Apps page, or:
 
 ```sh
-ag apps install https://github.com/szeighami/galaxia-terminal
+galaxia apps install https://github.com/szeighami/galaxia-terminal
 ```
 
 Galaxia shows what the app may do and asks before it installs it.
@@ -24,7 +24,7 @@ Galaxia shows what the app may do and asks before it installs it.
 Each instance is one shell. The backend starts it as the instance opens -- your login shell (`$SHELL`, else your
 account's), as a login shell, in the instance's folder, in a pseudo-terminal of its own -- in the environment the app
 was started in, less what ties it to Galaxia or to an agent: Galaxia's own variables for the app's process
-(`GALAXIA_APP`, ...) and the paths it put first for it, an agent's (`AG_ACTOR`, `AG_PLATFORM`), a harness session's
+(`GALAXIA_APP`, ...) and the paths it put first for it, an agent's (`GALAXIA_AGENT`, `GALAXIA_PLATFORM`; `AG_ACTOR`, `AG_PLATFORM` before Galaxia's step 21), a harness session's
 (Claude Code's, `CODEX_THREAD_ID`), and the platform's own terminal's (`galaxia_terminal/shell.py`; its tests check
 a real platform's app process passes a shell nothing of Galaxia's, and nothing of yours is lost). It keeps the last
 512 KB the shell printed, so a panel that comes back draws it.
@@ -58,7 +58,7 @@ corepack pnpm exec playwright install chromium firefox webkit
 
 Galaxia installed with `-e` from a checkout builds its platform's page when the platform first starts; build it once
 before the browser tests: `python -m application_layer.server.page_build`. To try the app in a platform of your
-own, add the folder holding this one to `AG_APPS_PATH` and restart the platform.
+own, add the folder holding this one to `GALAXIA_APPS_PATH` (`AG_APPS_PATH` before Galaxia's step 21) and restart the platform.
 
 The panel's terminal is xterm.js and its add-ons (fit, WebGL, web links), at the versions in `package.json` -- xterm.js
 the one Galaxia's own page uses -- bundled into `panel/vendor/` and committed. After changing one, build it again and
