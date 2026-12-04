@@ -40,7 +40,7 @@ COLS, ROWS = (20, 500), (5, 200)        # the sizes a terminal may be: least and
 HANG_UP_WAIT = 2.0                      # seconds a shell hung up is waited for to end (it may not: as in a window)
 PROC = "/proc"                          # Linux's processes, a folder each (elsewhere, macOS's: `ps`)
 
-#: What Galaxia sets for an app's process (application_layer/server/apps/process.py's `environment`, galaxia_app's
+#: What Galaxia sets for an app's process (galaxia/platform/src/apps/backends/process.ts's `environment`, galaxia_app's
 #: NAME_ENV and CLOCK_ENV): the app's name, which marks a process the platform started as an app; a test platform's
 #: clock; and Python's unbuffered output, the app's stdout being the protocol's. None of it the user's.
 GALAXIA = ("GALAXIA_APP", "GALAXIA_CLOCK_BEHIND", "PYTHONUNBUFFERED")

@@ -1,4 +1,4 @@
-"""Terminal against a real platform (application_layer.testing): installed from this folder, its backend a process of
+"""Terminal against a real platform (galaxia.testing): installed from this folder, its backend a process of
 its own, started by the platform as it opens an instance as the page opens one -- a shell started in the instance's
 folder; what it prints streamed to its panel over the app's own origin (frames, as galaxia.stream reads them); keys typed
 and echoed; its size; its environment the platform's, less what ties it to Galaxia or to the agent session the
@@ -14,7 +14,7 @@ import socket
 import sys
 import unittest.mock
 
-from application_layer.testing import Platform, HomeBase, until
+from galaxia.testing import Platform, HomeBase, until
 from galaxia_app import definition, frames
 
 from galaxia_terminal import backend, shell

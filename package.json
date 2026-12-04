@@ -1,7 +1,7 @@
 {
   "name": "galaxia-terminal",
   "private": true,
-  "description": "The Terminal app's panel -- xterm.js and its add-ons, bundled into panel/vendor/ by src/build.mjs (`pnpm build`), its output committed -- and its browser tests, run as an app's own repository runs them (Galaxia's application_layer/testing/README.md)",
+  "description": "The Terminal app's panel -- xterm.js and its add-ons, bundled into panel/vendor/ by src/build.mjs (`pnpm build`), its output committed -- and its browser tests, run as an app's own repository runs them (Galaxia's galaxia/testing/README.md)",
   "type": "module",
   "packageManager": "pnpm@12.16.1",
   "scripts": {
