@@ -6,7 +6,7 @@ new-tab page's directory, or an actor's own when you add it to one), in a panel 
 runs on; open it again and it draws what the shell printed. Close the Terminal and its shell is hung up, with
 everything it runs, as a terminal window's is. It has no tools and tells agents nothing: it is yours.
 
-An app of [Galaxia](https://github.com/szeighami/Galaxia) (`app.toml`: what it is, what it may do). Its backend is the
+An app of [Galaxia](https://github.com/galaxia-hq/Galaxia) (`app.toml`: what it is, what it may do). Its backend is the
 Python package `galaxia_terminal` (`python -m galaxia_terminal.backend`), its panel `panel/`.
 
 ## Install
@@ -14,7 +14,7 @@ Python package `galaxia_terminal` (`python -m galaxia_terminal.backend`), its pa
 From Galaxia's Apps page, or:
 
 ```sh
-galaxia apps install https://github.com/szeighami/galaxia-terminal
+galaxia apps install https://github.com/galaxia-hq/galaxia-terminal
 ```
 
 Galaxia shows what the app may do and asks before it installs it.
@@ -50,7 +50,7 @@ A venv with Galaxia and this app installed (Python 3.11 or newer), and the panel
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate
-pip install "galaxia @ git+https://github.com/szeighami/Galaxia"   # or: pip install -e ../Galaxia
+pip install "galaxia @ git+https://github.com/galaxia-hq/Galaxia"   # or: pip install -e ../Galaxia
 pip install -e .
 corepack pnpm install --frozen-lockfile
 corepack pnpm exec playwright install chromium firefox webkit
@@ -89,7 +89,7 @@ Galaxia branch if given), and checks the panel's bundle is built from `package.j
 is private, so CI checks it out with a deploy key:
 
 1. `ssh-keygen -t ed25519 -N "" -C galaxia-terminal-ci -f galaxia_deploy_key`
-2. In szeighami/Galaxia, Settings > Deploy keys: add `galaxia_deploy_key.pub`, read-only.
+2. In galaxia-hq/Galaxia, Settings > Deploy keys: add `galaxia_deploy_key.pub`, read-only.
 3. Here, Settings > Secrets and variables > Actions: a secret `GALAXIA_DEPLOY_KEY` holding `galaxia_deploy_key` (the
    private key). Then delete both files.
 
